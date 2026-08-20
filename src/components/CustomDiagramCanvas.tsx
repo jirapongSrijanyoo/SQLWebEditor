@@ -1639,8 +1639,9 @@ export default function CustomDiagramCanvas({
     const isSourceLeft = initialEdge.sourceHandle?.includes('-left') ?? false;
     const isTargetLeft = initialEdge.targetHandle?.includes('-left') ?? false;
 
-    const rawStart = getHandleCoords(initialEdge.source, initialEdge.data?.sourceColumnId, isSourceLeft);
-    const rawEnd = getHandleCoords(initialEdge.target, initialEdge.data?.targetColumnId, isTargetLeft);
+    const eDataInit = (initialEdge.data || {}) as EdgeRelationData;
+    const rawStart = getHandleCoords(initialEdge.source, eDataInit.sourceColumnId, isSourceLeft);
+    const rawEnd = getHandleCoords(initialEdge.target, eDataInit.targetColumnId, isTargetLeft);
     const startPt = { x: rawStart.x + (isSourceLeft ? -6 : 6), y: rawStart.y };
     const endPt   = { x: rawEnd.x   + (isTargetLeft ? -6 : 6), y: rawEnd.y };
 
