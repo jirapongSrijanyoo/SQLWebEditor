@@ -2378,6 +2378,7 @@ export default function CustomDiagramCanvas({
           {edges.map((edge) => {
             if (selectedEdge?.id !== edge.id) return null;
             const edgeData = (edge.data || {}) as EdgeRelationData;
+            const routing = edgeData.routing || 'bezier';
             const wps: Waypoint[] = edgeData.waypoints || [];
             const isSourceLeft = edge.sourceHandle?.includes('-left') ?? false;
             const isTargetLeft = edge.targetHandle?.includes('-left') ?? false;
