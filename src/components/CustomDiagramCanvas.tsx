@@ -2571,6 +2571,7 @@ export default function CustomDiagramCanvas({
                         )}
                       </React.Fragment>
                     );
+                  })
                 )}
 
                 {/* ── Start Point Circle Handle ── */}
