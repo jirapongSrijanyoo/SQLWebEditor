@@ -1582,8 +1582,9 @@ export default function CustomDiagramCanvas({
     e.stopPropagation();
     e.preventDefault();
     if (e.button === 1) {
-      // Middle click (wheel click) -> Add a bend/corner (waypoint) at this position!
-      handleMidpointMouseDown(e as any, edge, segmentIndex, midX, midY);
+      // Get exact canvas coordinates of the click, so they can add a bend anywhere!
+      const coords = canvasCoords(e.clientX, e.clientY);
+      handleMidpointMouseDown(e as any, edge, segmentIndex, coords.x, coords.y);
     } else if (e.button === 0) {
       // Left click -> Drag the segment
       handleEdgeSegmentMouseDown(e, edge, segmentIndex, dragType);
@@ -2855,7 +2856,7 @@ export default function CustomDiagramCanvas({
                 position: 'absolute',
                 left: `${midPoint.x}px`,
                 top: `${midPoint.y}px`,
-                transform: `translate(-50%, -50%) translate(0px, ${50 / zoom}px) scale(${1 / zoom})`,
+                transform: `translate(-50%, -50%) translate(0px, ${75 / zoom}px) scale(${1 / zoom})`,
                 transformOrigin: 'top center',
                 pointerEvents: 'all',
                 zIndex: 100,
