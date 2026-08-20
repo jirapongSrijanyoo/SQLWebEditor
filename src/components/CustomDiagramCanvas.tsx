@@ -521,19 +521,42 @@ function buildSmoothStepPath(
 ): string {
   const pts = [sCoords, ...wps, tCoords];
   if (pts.length === 2) {
-    const midX = (sCoords.x + tCoords.x) / 2;
-    return buildRoundedPath([sCoords, { x: midX, y: sCoords.y }, { x: midX, y: tCoords.y }, tCoords], borderRadius);
+    const sX = sCoords.x + (isSourceLeft ? -30 : 30);
+    const tX = tCoords.x + (isTargetLeft ? -30 : 30);
+    const midY = (sCoords.y + tCoords.y) / 2;
+    return buildRoundedPath([
+      sCoords,
+      { x: sX, y: sCoords.y },
+      { x: sX, y: midY },
+      { x: tX, y: midY },
+      { x: tX, y: tCoords.y },
+      tCoords
+    ], borderRadius);
   }
 
-  // Expand waypoints to orthogonal segments
+  // Expand waypoints to orthogonal segments respecting port directions
   const expandedPts: { x: number; y: number }[] = [sCoords];
-  for (let i = 0; i < pts.length - 1; i++) {
+  
+  // First segment (from source to first waypoint)
+  const firstX = sCoords.x + (isSourceLeft ? -30 : 30);
+  const firstWp = pts[1];
+  expandedPts.push({ x: firstX, y: sCoords.y });
+  expandedPts.push({ x: firstX, y: firstWp.y });
+
+  // Intermediate segments (between waypoints)
+  for (let i = 1; i < pts.length - 2; i++) {
     const p1 = pts[i];
     const p2 = pts[i + 1];
     const midX = (p1.x + p2.x) / 2;
     expandedPts.push({ x: midX, y: p1.y });
     expandedPts.push({ x: midX, y: p2.y });
   }
+
+  // Last segment (from last waypoint to target)
+  const lastWp = pts[pts.length - 2];
+  const lastX = tCoords.x + (isTargetLeft ? -30 : 30);
+  expandedPts.push({ x: lastX, y: lastWp.y });
+  expandedPts.push({ x: lastX, y: tCoords.y });
   expandedPts.push(tCoords);
 
   return buildRoundedPath(expandedPts, borderRadius);
@@ -1248,6 +1271,51 @@ export default function CustomDiagramCanvas({
     const srcHandle = isSourceLeft ? `${sourceColId}-left` : `${sourceColId}-right`;
     const tgtHandle = isTargetLeft ? `${targetColId}-left` : `${targetColId}-right`;
 
+    const mode = connectingRef.current;
+    if (mode && mode.reconnectingEdgeId) {
+      pushToHistory();
+      setEdges((eds) =>
+        eds.map((ed) => {
+          if (ed.id !== mode.reconnectingEdgeId) return ed;
+          if (mode.reconnectingSide === 'source') {
+            return {
+              ...ed,
+              source: targetNodeId,
+              sourceHandle: tgtHandle,
+              data: {
+                ...(ed.data || {}),
+                sourceColumnId: targetColId
+              }
+            };
+          } else {
+            return {
+              ...ed,
+              target: targetNodeId,
+              targetHandle: tgtHandle,
+              data: {
+                ...(ed.data || {}),
+                targetColumnId: targetColId
+              }
+            };
+          }
+        })
+      );
+      
+      // Update PK/FK on target column
+      setNodes((prevNodes) =>
+        prevNodes.map((n) => {
+          if (n.id !== targetNodeId) return n;
+          const d = n.data as TableData;
+          const newCols = d.columns.map((col) => {
+            if (col.id !== targetColId) return col;
+            return { ...col, isFK: true, isPK: false, isAI: false };
+          });
+          return { ...n, data: { ...d, columns: newCols } };
+        })
+      );
+      return;
+    }
+
     const newEdge: Edge = {
       id: `edge_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       source: sourceNodeId,
@@ -1295,6 +1363,102 @@ export default function CustomDiagramCanvas({
     toast.success(`สร้างความสัมพันธ์: ${srcLabel} ↔ ${tgtLabel}`, 'เชื่อมต่อสำเร็จ');
   };
 
+  // Reconnection Pointer Drag Handler
+  const handleReconnectMouseDown = (
+    e: React.MouseEvent,
+    edge: Edge,
+    side: 'source' | 'target'
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+
+    const edgeData = (edge.data || {}) as EdgeRelationData;
+    const isSourceLeft = edge.sourceHandle?.includes('-left') ?? false;
+    const isTargetLeft = edge.targetHandle?.includes('-left') ?? false;
+
+    // The fixed side is the opposite of the side we are reconnecting
+    const fixedNodeId = side === 'source' ? edge.target : edge.source;
+    const fixedColId = side === 'source' ? edgeData.targetColumnId : edgeData.sourceColumnId;
+    const fixedIsLeft = side === 'source' ? isTargetLeft : isSourceLeft;
+
+    const fixedCoords = getHandleCoords(fixedNodeId, fixedColId, fixedIsLeft);
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    let didMove = false;
+
+    setConnecting({
+      sourceNodeId: fixedNodeId,
+      sourceColumnId: fixedColId,
+      isLeft: fixedIsLeft,
+      startX: fixedCoords.x,
+      startY: fixedCoords.y,
+      currentX: fixedCoords.x,
+      currentY: fixedCoords.y,
+      reconnectingEdgeId: edge.id,
+      reconnectingSide: side
+    });
+
+    let currentTargetDot: HTMLElement | null = null;
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY);
+      if (dist > 4) didMove = true;
+
+      const coords = canvasCoords(ev.clientX, ev.clientY);
+
+      // Magnetic Snapping
+      const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      const handleEl = elUnder?.closest('[data-handle-id]') as HTMLElement | null;
+      const dotEl = handleEl?.querySelector('.handle-dot') as HTMLElement | null;
+
+      if (handleEl && handleEl.dataset.nodeId !== fixedNodeId && dotEl) {
+        if (currentTargetDot && currentTargetDot !== dotEl) {
+          currentTargetDot.classList.remove('handle-magnetic-target');
+        }
+        dotEl.classList.add('handle-magnetic-target');
+        currentTargetDot = dotEl;
+
+        const targetNodeId = handleEl.dataset.nodeId!;
+        const targetColId = handleEl.dataset.columnId!;
+        const targetIsLeft = handleEl.dataset.side === 'left';
+        const targetCoords = getHandleCoords(targetNodeId, targetColId, targetIsLeft);
+
+        updatePreviewPath(fixedCoords.x, fixedCoords.y, targetCoords.x, targetCoords.y, fixedIsLeft, targetIsLeft);
+      } else {
+        if (currentTargetDot) {
+          currentTargetDot.classList.remove('handle-magnetic-target');
+          currentTargetDot = null;
+        }
+        updatePreviewPath(fixedCoords.x, fixedCoords.y, coords.x, coords.y, fixedIsLeft, !fixedIsLeft);
+      }
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
+
+      if (currentTargetDot) {
+        currentTargetDot.classList.remove('handle-magnetic-target');
+      }
+
+      if (didMove) {
+        const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+        const handleEl = elUnder?.closest('[data-handle-id]') as HTMLElement | null;
+
+        if (handleEl && handleEl.dataset.nodeId !== fixedNodeId) {
+          const targetNodeId = handleEl.dataset.nodeId!;
+          const targetColId = handleEl.dataset.columnId!;
+          const targetIsLeft = handleEl.dataset.side === 'left';
+          completeConnection(fixedNodeId, fixedColId, fixedIsLeft, targetNodeId, targetColId, targetIsLeft);
+        }
+      }
+      setConnecting(null);
+    };
+
+    document.addEventListener('pointermove', onPointerMove);
+    document.addEventListener('pointerup', onPointerUp);
+  };
+
   // Direct Edge Path Update on Node Drag (60fps performance)
   const updateEdgePathsDirect = useCallback((movedNodeId: string, newPos: { x: number; y: number }) => {
     edgesRef.current.forEach((edge) => {
@@ -1309,7 +1473,15 @@ export default function CustomDiagramCanvas({
       const wps = edgeData.waypoints || [];
       const d = calculatePathString(edgeData.routing || 'smoothstep', sCoords, tCoords, isSourceLeft, isTargetLeft, wps);
       const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
-      if (pathEl) pathEl.setAttribute('d', d);
+      if (pathEl) {
+        pathEl.setAttribute('d', d);
+        pathEl.setAttribute('stroke-dasharray', '5,5');
+      }
+      const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edge.id}`) as SVGPathElement | null;
+      if (pathDoubleEl) {
+        pathDoubleEl.setAttribute('d', d);
+        pathDoubleEl.setAttribute('stroke-dasharray', '5,5');
+      }
     });
   }, [getHandleCoords]);
 
@@ -1415,6 +1587,15 @@ export default function CustomDiagramCanvas({
       const lineH = document.getElementById('guide-line-h');
       if (lineV) lineV.style.display = 'none';
       if (lineH) lineH.style.display = 'none';
+
+      // Remove dashed preview style from all connected edges on release
+      edgesRef.current.forEach((edge) => {
+        if (edge.source !== nodeId && edge.target !== nodeId) return;
+        const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
+        if (pathEl) pathEl.removeAttribute('stroke-dasharray');
+        const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edge.id}`) as SVGPathElement | null;
+        if (pathDoubleEl) pathDoubleEl.removeAttribute('stroke-dasharray');
+      });
 
       setNodes((nds) =>
         nds.map((n) => (n.id !== nodeId ? n : { ...n, position: { x: latestX, y: latestY } }))
@@ -1601,9 +1782,7 @@ export default function CustomDiagramCanvas({
     e: React.MouseEvent,
     edge: Edge,
     segmentIndex: number,
-    dragType: 'segA' | 'segB' | 'segC',
-    midX: number,
-    midY: number
+    dragType: 'horizontal' | 'vertical'
   ) => {
     e.stopPropagation();
     e.preventDefault();
@@ -1617,12 +1796,12 @@ export default function CustomDiagramCanvas({
     }
   };
 
-  // Segment & Corner Drag Handler
+  // Segment Drag Handler
   const handleEdgeSegmentMouseDown = (
     e: React.MouseEvent,
     edge: Edge,
-    segmentIndex: number,
-    dragType: 'segA' | 'segB' | 'segC' | 'corner1' | 'corner2'
+    segmentIndex: number, // index j of the orthogonal segment in expandedPts
+    dragType: 'horizontal' | 'vertical'
   ) => {
     e.stopPropagation();
     e.preventDefault();
@@ -1631,7 +1810,7 @@ export default function CustomDiagramCanvas({
     const edgeId = edge.id;
     const startClientX = e.clientX;
     const startClientY = e.clientY;
-    
+
     const initialEdge = edgesRef.current.find((ed) => ed.id === edgeId);
     if (!initialEdge) return;
 
@@ -1665,20 +1844,23 @@ export default function CustomDiagramCanvas({
 
           // If waypoints are empty, initialize waypoints based on which segment is dragged
           if (newWps.length === 0) {
-            if (dragType === 'segA') {
-              const midX = startPt.x + (isSourceLeft ? -40 : 40);
+            const midX = (startPt.x + endPt.x) / 2;
+            if (segmentIndex === 0) {
+              // Dragging first segment (horizontal) vertically
+              const offset = startPt.x + (isSourceLeft ? -40 : 40);
               newWps = [
-                { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
-                { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
+                { id: `wp_auto_1_${Date.now()}`, x: offset, y: startPt.y },
+                { id: `wp_auto_2_${Date.now()}`, x: offset, y: endPt.y }
               ];
-            } else if (dragType === 'segC') {
-              const midX = endPt.x + (isTargetLeft ? -40 : 40);
+            } else if (segmentIndex === 2) {
+              // Dragging last segment (horizontal) vertically
+              const offset = endPt.x + (isTargetLeft ? -40 : 40);
               newWps = [
-                { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
-                { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
+                { id: `wp_auto_1_${Date.now()}`, x: offset, y: startPt.y },
+                { id: `wp_auto_2_${Date.now()}`, x: offset, y: endPt.y }
               ];
             } else {
-              const midX = (startPt.x + endPt.x) / 2;
+              // Dragging middle vertical segment (segmentIndex === 1) horizontally
               newWps = [
                 { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
                 { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
@@ -1699,60 +1881,44 @@ export default function CustomDiagramCanvas({
             }
           };
 
-          if (dragType === 'segA') {
-            updateWp(segmentIndex + 1, { y: pts[segmentIndex + 1].y + dy });
-          } else if (dragType === 'segC') {
-            updateWp(segmentIndex, { y: pts[segmentIndex].y + dy });
-          } else if (dragType === 'segB') {
-            const p1Idx = segmentIndex;
-            const p2Idx = segmentIndex + 1;
-            const p1IsWp = p1Idx > 0 && p1Idx < pts.length - 1;
-            const p2IsWp = p2Idx > 0 && p2Idx < pts.length - 1;
+          // If straight routing
+          if (eData.routing === 'straight') {
+            const k = segmentIndex;
+            const p1IsWp = k > 0;
+            const p2IsWp = k + 1 < pts.length - 1;
+            if (p1IsWp) updateWp(k, { x: pts[k].x + dx, y: pts[k].y + dy });
+            if (p2IsWp) updateWp(k + 1, { x: pts[k + 1].x + dx, y: pts[k + 1].y + dy });
+          } else {
+            // Step or SmoothStep routing
+            if (dragType === 'horizontal') {
+              // Dragging a horizontal segment (even index segmentIndex) vertically
+              const k = segmentIndex / 2;
+              const targetIdx = segmentIndex === 0 ? 1 : k;
+              updateWp(targetIdx, { y: pts[targetIdx].y + dy });
+              if (segmentIndex === pts.length - 2) {
+                updateWp(pts.length - 2, { y: pts[pts.length - 2].y + dy });
+              }
+            } else {
+              // Dragging a vertical segment (odd index segmentIndex) horizontally
+              const k = (segmentIndex - 1) / 2;
+              const p1IsWp = k > 0;
+              const p2IsWp = k + 1 < pts.length - 1;
 
-            if (p1IsWp && p2IsWp) {
-              updateWp(p1Idx, { x: pts[p1Idx].x + dx });
-              updateWp(p2Idx, { x: pts[p2Idx].x + dx });
-            } else if (p1IsWp) {
-              updateWp(p1Idx, { x: pts[p1Idx].x + 2 * dx });
-            } else if (p2IsWp) {
-              updateWp(p2Idx, { x: pts[p2Idx].x + 2 * dx });
-            }
-          } else if (dragType === 'corner1') {
-            updateWp(segmentIndex, { y: pts[segmentIndex].y + dy });
-            const p1Idx = segmentIndex;
-            const p2Idx = segmentIndex + 1;
-            const p1IsWp = p1Idx > 0 && p1Idx < pts.length - 1;
-            const p2IsWp = p2Idx > 0 && p2Idx < pts.length - 1;
-
-            if (p1IsWp && p2IsWp) {
-              updateWp(p1Idx, { x: pts[p1Idx].x + dx });
-              updateWp(p2Idx, { x: pts[p2Idx].x + dx });
-            } else if (p1IsWp) {
-              updateWp(p1Idx, { x: pts[p1Idx].x + 2 * dx });
-            } else if (p2IsWp) {
-              updateWp(p2Idx, { x: pts[p2Idx].x + 2 * dx });
-            }
-          } else if (dragType === 'corner2') {
-            updateWp(segmentIndex + 1, { y: pts[segmentIndex + 1].y + dy });
-            const p1Idx = segmentIndex;
-            const p2Idx = segmentIndex + 1;
-            const p1IsWp = p1Idx > 0 && p1Idx < pts.length - 1;
-            const p2IsWp = p2Idx > 0 && p2Idx < pts.length - 1;
-
-            if (p1IsWp && p2IsWp) {
-              updateWp(p1Idx, { x: pts[p1Idx].x + dx });
-              updateWp(p2Idx, { x: pts[p2Idx].x + dx });
-            } else if (p1IsWp) {
-              updateWp(p1Idx, { x: pts[p1Idx].x + 2 * dx });
-            } else if (p2IsWp) {
-              updateWp(p2Idx, { x: pts[p2Idx].x + 2 * dx });
+              if (p1IsWp && p2IsWp) {
+                updateWp(k, { x: pts[k].x + dx });
+                updateWp(k + 1, { x: pts[k + 1].x + dx });
+              } else if (p1IsWp) {
+                updateWp(k, { x: pts[k].x + 2 * dx });
+              } else if (p2IsWp) {
+                updateWp(k + 1, { x: pts[k + 1].x + 2 * dx });
+              }
             }
           }
 
           latestWps = newWps;
 
           // Update the separate edge-drag-preview path instead of the original path!
-          const d = calculatePathString('smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
+          const d = calculatePathString(eData.routing || 'smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
           const previewEl = document.getElementById('edge-drag-preview') as SVGPathElement | null;
           if (previewEl) {
             previewEl.setAttribute('d', d);
@@ -1762,28 +1928,26 @@ export default function CustomDiagramCanvas({
 
           // Update segment middle handles in DOM live during drag
           const nextPts = [startPt, ...newWps, endPt];
-          for (let k = 0; k < nextPts.length - 1; k++) {
-            const pk1 = nextPts[k];
-            const pk2 = nextPts[k + 1];
-            const mkX = (pk1.x + pk2.x) / 2;
+          const liveExpandedPts: { x: number; y: number }[] = [startPt];
+          for (let i = 0; i < nextPts.length - 1; i++) {
+            const p1 = nextPts[i];
+            const p2 = nextPts[i + 1];
+            const midX = (p1.x + p2.x) / 2;
+            liveExpandedPts.push({ x: midX, y: p1.y });
+            liveExpandedPts.push({ x: midX, y: p2.y });
+          }
+          liveExpandedPts.push(endPt);
 
-            // Orthogonal segments
-            const mkXA = (pk1.x + mkX) / 2;
-            const elA = document.getElementById(`seg-mid-a-${edgeId}-${k}`);
-            if (elA) { elA.style.left = `${mkXA}px`; elA.style.top = `${pk1.y}px`; }
-
-            const mkYB = (pk1.y + pk2.y) / 2;
-            const elB = document.getElementById(`seg-mid-b-${edgeId}-${k}`);
-            if (elB) { elB.style.left = `${mkX}px`; elB.style.top = `${mkYB}px`; }
-
-            const mkXC = (mkX + pk2.x) / 2;
-            const elC = document.getElementById(`seg-mid-c-${edgeId}-${k}`);
-            if (elC) { elC.style.left = `${mkXC}px`; elC.style.top = `${pk2.y}px`; }
-
-            // Straight segments
-            const mkY = (pk1.y + pk2.y) / 2;
-            const elS = document.getElementById(`seg-mid-straight-${edgeId}-${k}`);
-            if (elS) { elS.style.left = `${mkX}px`; elS.style.top = `${mkY}px`; }
+          for (let j = 0; j < liveExpandedPts.length - 1; j++) {
+            const p1 = liveExpandedPts[j];
+            const p2 = liveExpandedPts[j + 1];
+            const midX = (p1.x + p2.x) / 2;
+            const midY = (p1.y + p2.y) / 2;
+            const el = document.getElementById(`seg-mid-${edgeId}-${j}`);
+            if (el) {
+              el.style.left = `${midX}px`;
+              el.style.top = `${midY}px`;
+            }
           }
 
           // Update selected edge popover position live during drag
@@ -2338,49 +2502,60 @@ export default function CustomDiagramCanvas({
                 />
 
                 {/* Thick Invisible Segment Paths for Hover & Dragging (only for selected edge) */}
-                {isSelected && (routing === 'step' || routing === 'smoothstep') && pts.map((p, k) => {
-                  if (k === pts.length - 1) return null;
-                  const p1 = pts[k];
-                  const p2 = pts[k + 1];
-                  const midX = (p1.x + p2.x) / 2;
+                {(() => {
+                  if (!isSelected || routing === 'straight') return null;
 
-                  // Define orthogonal sub-segments paths
-                  // Segment A (Horizontal)
-                  const pathA = `M ${p1.x} ${p1.y} L ${midX} ${p1.y}`;
-                  // Segment B (Vertical)
-                  const pathB = `M ${midX} ${p1.y} L ${midX} ${p2.y}`;
-                  // Segment C (Horizontal)
-                  const pathC = `M ${midX} ${p2.y} L ${p2.x} ${p2.y}`;
+                  const expandedPts: { x: number; y: number }[] = [startPt];
+                  if (pts.length > 2) {
+                    const firstX = startPt.x + (isSourceLeft ? -30 : 30);
+                    const firstWp = pts[1];
+                    expandedPts.push({ x: firstX, y: startPt.y });
+                    expandedPts.push({ x: firstX, y: firstWp.y });
 
-                  return (
-                    <g key={`drag-segs-${edge.id}-${k}`} className="pointer-events-stroke">
+                    for (let i = 1; i < pts.length - 2; i++) {
+                      const p1 = pts[i];
+                      const p2 = pts[i + 1];
+                      const midX = (p1.x + p2.x) / 2;
+                      expandedPts.push({ x: midX, y: p1.y });
+                      expandedPts.push({ x: midX, y: p2.y });
+                    }
+
+                    const lastWp = pts[pts.length - 2];
+                    const lastX = endPt.x + (isTargetLeft ? -30 : 30);
+                    expandedPts.push({ x: lastX, y: lastWp.y });
+                    expandedPts.push({ x: lastX, y: endPt.y });
+                  } else {
+                    const sX = startPt.x + (isSourceLeft ? -30 : 30);
+                    const tX = endPt.x + (isTargetLeft ? -30 : 30);
+                    const midY = (startPt.y + endPt.y) / 2;
+                    expandedPts.push({ x: sX, y: startPt.y });
+                    expandedPts.push({ x: sX, y: midY });
+                    expandedPts.push({ x: tX, y: midY });
+                    expandedPts.push({ x: tX, y: endPt.y });
+                  }
+                  expandedPts.push(endPt);
+
+                  return expandedPts.slice(0, -1).map((p1, j) => {
+                    const p2 = expandedPts[j + 1];
+                    const isHorizontal = j % 2 === 0;
+
+                    // Skip fixed segments
+                    if (j === 0 || j === expandedPts.length - 2) return null;
+
+                    const pathSeg = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+                    return (
                       <path
-                        d={pathA}
+                        key={`drag-seg-${edge.id}-${j}`}
+                        d={pathSeg}
                         fill="none"
                         stroke="transparent"
                         strokeWidth={14}
-                        style={{ cursor: 'ns-resize' }}
-                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segA', (p1.x + midX)/2, p1.y)}
+                        style={{ cursor: isHorizontal ? 'ns-resize' : 'ew-resize', pointerEvents: 'stroke' }}
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, j, isHorizontal ? 'horizontal' : 'vertical')}
                       />
-                      <path
-                        d={pathB}
-                        fill="none"
-                        stroke="transparent"
-                        strokeWidth={14}
-                        style={{ cursor: 'ew-resize' }}
-                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segB', midX, (p1.y + p2.y)/2)}
-                      />
-                      <path
-                        d={pathC}
-                        fill="none"
-                        stroke="transparent"
-                        strokeWidth={14}
-                        style={{ cursor: 'ns-resize' }}
-                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segC', (midX + p2.x)/2, p2.y)}
-                      />
-                    </g>
-                  );
-                })}
+                    );
+                  });
+                })()}
 
                 {/* Draggable segment for straight lines */}
                 {isSelected && routing === 'straight' && pts.map((p, k) => {
@@ -2388,8 +2563,6 @@ export default function CustomDiagramCanvas({
                   const p1 = pts[k];
                   const p2 = pts[k + 1];
                   const pathStraight = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
-                  const midStX = (p1.x + p2.x) / 2;
-                  const midStY = (p1.y + p2.y) / 2;
                   return (
                     <path
                       key={`drag-straight-${edge.id}-${k}`}
@@ -2397,8 +2570,8 @@ export default function CustomDiagramCanvas({
                       fill="none"
                       stroke="transparent"
                       strokeWidth={14}
-                      style={{ cursor: 'move' }}
-                      onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segB', midStX, midStY)}
+                      style={{ cursor: 'move', pointerEvents: 'stroke' }}
+                      onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'vertical')}
                     />
                   );
                 })}
@@ -2459,9 +2632,40 @@ export default function CustomDiagramCanvas({
             const endPt   = { x: rawEnd.x   + (isTargetLeft ? -6 : 6), y: rawEnd.y };
             const allPts  = [startPt, ...wps, endPt];
 
+            // Rebuild expandedPts for step/smoothstep routing matching buildSmoothStepPath
+            const expandedPts: { x: number; y: number }[] = [startPt];
+            if (routing !== 'straight' && allPts.length > 2) {
+              const firstX = startPt.x + (isSourceLeft ? -30 : 30);
+              const firstWp = allPts[1];
+              expandedPts.push({ x: firstX, y: startPt.y });
+              expandedPts.push({ x: firstX, y: firstWp.y });
+
+              for (let i = 1; i < allPts.length - 2; i++) {
+                const p1 = allPts[i];
+                const p2 = allPts[i + 1];
+                const midX = (p1.x + p2.x) / 2;
+                expandedPts.push({ x: midX, y: p1.y });
+                expandedPts.push({ x: midX, y: p2.y });
+              }
+
+              const lastWp = allPts[allPts.length - 2];
+              const lastX = endPt.x + (isTargetLeft ? -30 : 30);
+              expandedPts.push({ x: lastX, y: lastWp.y });
+              expandedPts.push({ x: lastX, y: endPt.y });
+            } else if (routing !== 'straight') {
+              const sX = startPt.x + (isSourceLeft ? -30 : 30);
+              const tX = endPt.x + (isTargetLeft ? -30 : 30);
+              const midY = (startPt.y + endPt.y) / 2;
+              expandedPts.push({ x: sX, y: startPt.y });
+              expandedPts.push({ x: sX, y: midY });
+              expandedPts.push({ x: tX, y: midY });
+              expandedPts.push({ x: tX, y: endPt.y });
+            }
+            expandedPts.push(endPt);
+
             return (
               <React.Fragment key={edge.id}>
-                {/* ── Segment Middle Handles (circle handles in the middle of each straight segment) ── */}
+                {/* ── Segment Middle Handles ── */}
                 {routing === 'straight' ? (
                   allPts.slice(0, -1).map((p1, i) => {
                     const p2 = allPts[i + 1];
@@ -2483,99 +2687,48 @@ export default function CustomDiagramCanvas({
                           height: '11px',
                           zIndex: 21,
                         }}
-                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segB', midX, midY)}
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'vertical')}
                         className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
                         title="ลากขยับเส้น • คลิกกลางเพิ่มมุม"
                       />
                     );
                   })
                 ) : (
-                  allPts.slice(0, -1).map((p1, i) => {
-                    const p2 = allPts[i + 1];
+                  expandedPts.slice(0, -1).map((p1, j) => {
+                    const p2 = expandedPts[j + 1];
                     const midX = (p1.x + p2.x) / 2;
+                    const midY = (p1.y + p2.y) / 2;
 
-                    const midXA = (p1.x + midX) / 2;
-                    const midXB = midX;
-                    const midYB = (p1.y + p2.y) / 2;
-                    const midXC = (midX + p2.x) / 2;
+                    const isHorizontal = j % 2 === 0;
 
-                    const hasA = Math.abs(p1.x - midX) > 5;
-                    const hasB = Math.abs(p1.y - p2.y) > 5;
-                    const hasC = Math.abs(midX - p2.x) > 5;
+                    // Skip fixed segments
+                    if (j === 0 || j === expandedPts.length - 2) return null;
 
                     return (
-                      <React.Fragment key={`seg-mids-ortho-${edge.id}-${i}`}>
-                        {/* Segment A (Horizontal) */}
-                        {hasA && (
-                          <div
-                            id={`seg-mid-a-${edge.id}-${i}`}
-                            style={{
-                              position: 'absolute',
-                              left: `${midXA}px`,
-                              top: `${p1.y}px`,
-                              transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                              transformOrigin: 'center center',
-                              pointerEvents: 'all',
-                              cursor: 'ns-resize',
-                              width: '11px',
-                              height: '11px',
-                              zIndex: 21,
-                            }}
-                            onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segA', midXA, p1.y)}
-                            className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                            title="ลากขยับเส้นแนวตั้ง • คลิกกลางเพิ่มมุม"
-                          />
-                        )}
-
-                        {/* Segment B (Vertical) */}
-                        {hasB && (
-                          <div
-                            id={`seg-mid-b-${edge.id}-${i}`}
-                            style={{
-                              position: 'absolute',
-                              left: `${midXB}px`,
-                              top: `${midYB}px`,
-                              transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                              transformOrigin: 'center center',
-                              pointerEvents: 'all',
-                              cursor: 'ew-resize',
-                              width: '11px',
-                              height: '11px',
-                              zIndex: 21,
-                            }}
-                            onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segB', midXB, midYB)}
-                            className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                            title="ลากขยับเส้นแนวนอน • คลิกกลางเพิ่มมุม"
-                          />
-                        )}
-
-                        {/* Segment C (Horizontal) */}
-                        {hasC && (
-                          <div
-                            id={`seg-mid-c-${edge.id}-${i}`}
-                            style={{
-                              position: 'absolute',
-                              left: `${midXC}px`,
-                              top: `${p2.y}px`,
-                              transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                              transformOrigin: 'center center',
-                              pointerEvents: 'all',
-                              cursor: 'ns-resize',
-                              width: '11px',
-                              height: '11px',
-                              zIndex: 21,
-                            }}
-                            onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segC', midXC, p2.y)}
-                            className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                            title="ลากขยับเส้นแนวตั้ง • คลิกกลางเพิ่มมุม"
-                          />
-                        )}
-                      </React.Fragment>
+                      <div
+                        key={`seg-mid-${edge.id}-${j}`}
+                        id={`seg-mid-${edge.id}-${j}`}
+                        style={{
+                          position: 'absolute',
+                          left: `${midX}px`,
+                          top: `${midY}px`,
+                          transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                          transformOrigin: 'center center',
+                          pointerEvents: 'all',
+                          cursor: isHorizontal ? 'ns-resize' : 'ew-resize',
+                          width: '11px',
+                          height: '11px',
+                          zIndex: 21,
+                        }}
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, j, isHorizontal ? 'horizontal' : 'vertical')}
+                        className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                        title={isHorizontal ? "ลากขยับเส้นแนวตั้ง • คลิกกลางเพิ่มมุม" : "ลากขยับเส้นแนวนอน • คลิกกลางเพิ่มมุม"}
+                      />
                     );
                   })
                 )}
 
-                {/* ── Start Point Circle Handle ── */}
+                {/* ── Start Point Circle Handle (Reconnect source) ── */}
                 <div
                   id={`seg-start-${edge.id}`}
                   style={{
@@ -2590,11 +2743,12 @@ export default function CustomDiagramCanvas({
                     height: '11px',
                     zIndex: 22,
                   }}
+                  onMouseDown={(e) => handleReconnectMouseDown(e, edge, 'source')}
                   className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                  title="จุดเริ่มต้นเชื่อมต่อ"
+                  title="จุดเริ่มต้นเชื่อมต่อ - ลากเพื่อเปลี่ยนคอลัมน์"
                 />
 
-                {/* ── End Point Circle Handle ── */}
+                {/* ── End Point Circle Handle (Reconnect target) ── */}
                 <div
                   id={`seg-end-${edge.id}`}
                   style={{
@@ -2609,8 +2763,9 @@ export default function CustomDiagramCanvas({
                     height: '11px',
                     zIndex: 22,
                   }}
+                  onMouseDown={(e) => handleReconnectMouseDown(e, edge, 'target')}
                   className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                  title="จุดสิ้นสุดเชื่อมต่อ"
+                  title="จุดสิ้นสุดเชื่อมต่อ - ลากเพื่อเปลี่ยนคอลัมน์"
                 />
               </React.Fragment>
             );
