@@ -38,13 +38,9 @@ const MARKERS: { value: RelationMarker; label: string; svg: React.ReactNode }[] 
 ];
 
 const ROUTINGS: { value: RoutingType; label: string; svg: React.ReactNode }[] = [
-  { value: 'bezier', label: 'Bezier', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 C 12 18, 12 2, 22 2" /></svg> },
   { value: 'straight', label: 'Straight', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><line x1="2" y1="18" x2="22" y2="2" /></svg> },
   { value: 'step', label: 'Step', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 12 18 L 12 2 L 22 2" /></svg> },
   { value: 'smoothstep', label: 'Smooth', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 7 18 Q 12 18 12 12 L 12 8 Q 12 2 17 2 L 22 2" /></svg> },
-  { value: 'step-loop', label: 'Loop', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 12 18 L 12 14 A 3 3 0 0 1 12 8 L 12 2 L 22 2" /></svg> },
-  { value: 'scurve', label: 'S-Curve', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 C 2 8, 22 12, 22 2" /></svg> },
-  { value: 'zigzag', label: 'Zigzag', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 6 10 L 10 16 L 14 6 L 18 12 L 22 4" /></svg> },
 ];
 
 export default function RelationPanel({ selectedEdge, nodes, setEdges }: RelationPanelProps) {
@@ -77,6 +73,8 @@ export default function RelationPanel({ selectedEdge, nodes, setEdges }: Relatio
   const currentLineStyle = edgeData.lineStyle || 'solid';
   const currentRouting = edgeData.routing || 'bezier';
   const currentStrokeColor = edgeData.strokeColor || '#818cf8';
+  const currentStrokeColorEnd = edgeData.strokeColorEnd || '#f43f5e';
+  const isGradient = edgeData.isGradient || false;
   const currentStrokeWidth = edgeData.strokeWidth !== undefined ? edgeData.strokeWidth : 2.5;
 
   const LINE_STYLES = [
@@ -208,35 +206,147 @@ export default function RelationPanel({ selectedEdge, nodes, setEdges }: Relatio
             <div className="h-px bg-zinc-800/50" />
 
             {/* Color row */}
-            <div className="flex flex-col gap-2">
-              <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest font-sans">Color</span>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {COLORS.map((c) => {
-                  const isSelected = currentStrokeColor.toLowerCase() === c.toLowerCase();
-                  return (
-                    <button
-                      key={c}
-                      onClick={() => updateEdgeData({ strokeColor: c })}
-                      style={{ backgroundColor: c }}
-                      className={`w-5 h-5 rounded-full border-2 transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-white scale-125 ring-2 ring-white/20'
-                          : 'border-zinc-700 hover:scale-110 hover:border-zinc-500'
-                      }`}
-                      title={c}
-                    />
-                  );
-                })}
-                <div className="relative w-5 h-5 rounded-full border-2 border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 hover:border-zinc-400 transition-all cursor-pointer">
-                  <input
-                    type="color"
-                    value={currentStrokeColor}
-                    onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
-                    className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
-                    title="Custom color"
-                  />
+            <div className="flex flex-col gap-2.5">
+              {/* Solid vs Gradient tabs */}
+              <div className="flex justify-between items-center">
+                <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest font-sans">Color Style</span>
+                <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800/80">
+                  <button
+                    onClick={() => updateEdgeData({ isGradient: false })}
+                    className={`px-2 py-0.5 rounded text-[8px] font-sans font-medium transition-all cursor-pointer ${
+                      !isGradient
+                        ? 'bg-zinc-800 text-zinc-100 font-bold shadow-sm'
+                        : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    Solid
+                  </button>
+                  <button
+                    onClick={() => updateEdgeData({ isGradient: true, strokeColorEnd: currentStrokeColorEnd })}
+                    className={`px-2 py-0.5 rounded text-[8px] font-sans font-medium transition-all cursor-pointer ${
+                      isGradient
+                        ? 'bg-zinc-800 text-zinc-100 font-bold shadow-sm'
+                        : 'text-zinc-500 hover:text-zinc-300'
+                    }`}
+                  >
+                    Gradient
+                  </button>
                 </div>
               </div>
+
+              {!isGradient ? (
+                /* SOLID COLOR PICKER */
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {COLORS.map((c) => {
+                      const isSelected = currentStrokeColor.toLowerCase() === c.toLowerCase();
+                      return (
+                        <button
+                          key={c}
+                          onClick={() => updateEdgeData({ strokeColor: c })}
+                          style={{ backgroundColor: c }}
+                          className={`w-5 h-5 rounded-full border-2 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-white scale-125 ring-2 ring-white/20'
+                              : 'border-zinc-700 hover:scale-110 hover:border-zinc-500'
+                          }`}
+                          title={c}
+                        />
+                      );
+                    })}
+                    <div className="relative w-5 h-5 rounded-full border-2 border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 hover:border-zinc-400 transition-all cursor-pointer">
+                      <input
+                        type="color"
+                        value={currentStrokeColor}
+                        onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                        className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                        title="Custom color"
+                      />
+                    </div>
+                  </div>
+
+                  {/* HEX Input */}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[8.5px] font-mono text-zinc-500">HEX:</span>
+                    <input
+                      type="text"
+                      maxLength={7}
+                      value={currentStrokeColor}
+                      onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                      className="flex-1 bg-zinc-900 border border-zinc-800/80 rounded px-2 py-0.5 text-[9px] font-mono text-zinc-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
+                      placeholder="#818cf8"
+                    />
+                  </div>
+                </div>
+              ) : (
+                /* GRADIENT COLOR PICKER */
+                <div className="space-y-2.5">
+                  <div className="flex gap-2">
+                    {/* Start color */}
+                    <div className="flex-1 flex flex-col gap-1">
+                      <span className="text-[8px] font-sans text-zinc-500">Start</span>
+                      <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5">
+                        <div className="relative w-3.5 h-3.5 rounded border border-zinc-700 overflow-hidden shrink-0" style={{ backgroundColor: currentStrokeColor }}>
+                          <input
+                            type="color"
+                            value={currentStrokeColor}
+                            onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                            className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={7}
+                          value={currentStrokeColor}
+                          onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                          className="w-full bg-transparent text-[8.5px] font-mono text-zinc-300 focus:outline-none border-none p-0"
+                        />
+                      </div>
+                    </div>
+
+                    {/* End color */}
+                    <div className="flex-1 flex flex-col gap-1">
+                      <span className="text-[8px] font-sans text-zinc-500">End</span>
+                      <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5">
+                        <div className="relative w-3.5 h-3.5 rounded border border-zinc-700 overflow-hidden shrink-0" style={{ backgroundColor: currentStrokeColorEnd }}>
+                          <input
+                            type="color"
+                            value={currentStrokeColorEnd}
+                            onChange={(e) => updateEdgeData({ strokeColorEnd: e.target.value })}
+                            className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          maxLength={7}
+                          value={currentStrokeColorEnd}
+                          onChange={(e) => updateEdgeData({ strokeColorEnd: e.target.value })}
+                          className="w-full bg-transparent text-[8.5px] font-mono text-zinc-300 focus:outline-none border-none p-0"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Preset gradients buttons */}
+                  <div className="flex gap-1.5">
+                    {[
+                      { start: '#818cf8', end: '#f43f5e', label: 'Indigo-Rose' },
+                      { start: '#a78bfa', end: '#f59e0b', label: 'Violet-Amber' },
+                      { start: '#10b981', end: '#06b6d4', label: 'Emerald-Teal' },
+                    ].map((g, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => updateEdgeData({ strokeColor: g.start, strokeColorEnd: g.end })}
+                        className="flex-1 h-3.5 rounded border border-zinc-800 cursor-pointer overflow-hidden flex"
+                        title={g.label}
+                      >
+                        <div className="flex-1 h-full" style={{ backgroundColor: g.start }} />
+                        <div className="flex-1 h-full" style={{ backgroundColor: g.end }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

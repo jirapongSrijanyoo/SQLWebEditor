@@ -41,12 +41,8 @@ const DATA_TYPES: DataType[] = [
 
 const ROUTINGS = [
   { value: 'straight', label: 'Straight (เส้นตรง)' },
-  { value: 'step', label: 'Step (หักเหลี่ยม)' },
-  { value: 'step-loop', label: 'Step Loop (ข้ามสาย)' },
-  { value: 'smoothstep', label: 'Smooth Step (หักโค้ง)' },
-  { value: 'bezier', label: 'Bezier (เส้นโค้ง)' },
-  { value: 'scurve', label: 'S-Curve (โค้งแนวตั้ง)' },
-  { value: 'zigzag', label: 'Zigzag (ฟันปลา)' },
+  { value: 'step', label: 'Step (เส้นหักมุม 90°)' },
+  { value: 'smoothstep', label: 'Smooth Step (เส้นหักมุมแบบโค้ง)' },
 ];
 
 const POPUP_MARKERS = [
@@ -1391,6 +1387,185 @@ export default function CustomDiagramCanvas({
     document.addEventListener('pointerup', onUp);
   };
 
+  // Segment & Corner Drag Handler
+  const handleEdgeSegmentMouseDown = (
+    e: React.MouseEvent,
+    edge: Edge,
+    segmentIndex: number,
+    dragType: 'segA' | 'segB' | 'segC' | 'corner1' | 'corner2'
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    pushToHistory();
+
+    const edgeId = edge.id;
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    
+    const initialEdge = edgesRef.current.find((ed) => ed.id === edgeId);
+    if (!initialEdge) return;
+
+    const initialWps = [...((initialEdge.data as any)?.waypoints || [])];
+    const isSourceLeft = initialEdge.sourceHandle?.includes('-left') ?? false;
+    const isTargetLeft = initialEdge.targetHandle?.includes('-left') ?? false;
+
+    const rawStart = getHandleCoords(initialEdge.source, initialEdge.data?.sourceColumnId, isSourceLeft);
+    const rawEnd = getHandleCoords(initialEdge.target, initialEdge.data?.targetColumnId, isTargetLeft);
+    const startPt = { x: rawStart.x + (isSourceLeft ? -6 : 6), y: rawStart.y };
+    const endPt   = { x: rawEnd.x   + (isTargetLeft ? -6 : 6), y: rawEnd.y };
+
+    let rafActive = false;
+    let latestWps = [...initialWps];
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = Math.round((ev.clientX - startClientX) / zoomRef.current / 5) * 5;
+      const dy = Math.round((ev.clientY - startClientY) / zoomRef.current / 5) * 5;
+
+      const curEdge = edgesRef.current.find((ed) => ed.id === edgeId);
+      if (!curEdge) return;
+      const eData = (curEdge.data || {}) as EdgeRelationData;
+
+      if (!rafActive) {
+        rafActive = true;
+        requestAnimationFrame(() => {
+          rafActive = false;
+
+          let newWps = [...initialWps];
+
+          // If waypoints are empty and we drag vertical segment (segB) or corners, initialize waypoints
+          if (newWps.length === 0 && (dragType === 'segB' || dragType === 'corner1' || dragType === 'corner2')) {
+            const midX = (startPt.x + endPt.x) / 2;
+            newWps = [
+              { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
+              { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
+            ];
+          }
+
+          const pts = [startPt, ...newWps, endPt];
+
+          const updateWp = (wpIndexInPts: number, coords: { x?: number; y?: number }) => {
+            const wpIdx = wpIndexInPts - 1;
+            if (wpIdx >= 0 && wpIdx < newWps.length) {
+              newWps[wpIdx] = {
+                ...newWps[wpIdx],
+                ...(coords.x !== undefined ? { x: Math.round(coords.x / 5) * 5 } : {}),
+                ...(coords.y !== undefined ? { y: Math.round(coords.y / 5) * 5 } : {})
+              };
+            }
+          };
+
+          if (dragType === 'segA') {
+            updateWp(segmentIndex, { y: pts[segmentIndex].y + dy });
+          } else if (dragType === 'segC') {
+            updateWp(segmentIndex + 1, { y: pts[segmentIndex + 1].y + dy });
+          } else if (dragType === 'segB') {
+            const p1Idx = segmentIndex;
+            const p2Idx = segmentIndex + 1;
+            const p1IsWp = p1Idx > 0 && p1Idx < pts.length - 1;
+            const p2IsWp = p2Idx > 0 && p2Idx < pts.length - 1;
+
+            if (p1IsWp && p2IsWp) {
+              updateWp(p1Idx, { x: pts[p1Idx].x + dx });
+              updateWp(p2Idx, { x: pts[p2Idx].x + dx });
+            } else if (p1IsWp) {
+              updateWp(p1Idx, { x: pts[p1Idx].x + 2 * dx });
+            } else if (p2IsWp) {
+              updateWp(p2Idx, { x: pts[p2Idx].x + 2 * dx });
+            }
+          } else if (dragType === 'corner1') {
+            updateWp(segmentIndex, { y: pts[segmentIndex].y + dy });
+            const p1Idx = segmentIndex;
+            const p2Idx = segmentIndex + 1;
+            const p1IsWp = p1Idx > 0 && p1Idx < pts.length - 1;
+            const p2IsWp = p2Idx > 0 && p2Idx < pts.length - 1;
+
+            if (p1IsWp && p2IsWp) {
+              updateWp(p1Idx, { x: pts[p1Idx].x + dx });
+              updateWp(p2Idx, { x: pts[p2Idx].x + dx });
+            } else if (p1IsWp) {
+              updateWp(p1Idx, { x: pts[p1Idx].x + 2 * dx });
+            } else if (p2IsWp) {
+              updateWp(p2Idx, { x: pts[p2Idx].x + 2 * dx });
+            }
+          } else if (dragType === 'corner2') {
+            updateWp(segmentIndex + 1, { y: pts[segmentIndex + 1].y + dy });
+            const p1Idx = segmentIndex;
+            const p2Idx = segmentIndex + 1;
+            const p1IsWp = p1Idx > 0 && p1Idx < pts.length - 1;
+            const p2IsWp = p2Idx > 0 && p2Idx < pts.length - 1;
+
+            if (p1IsWp && p2IsWp) {
+              updateWp(p1Idx, { x: pts[p1Idx].x + dx });
+              updateWp(p2Idx, { x: pts[p2Idx].x + dx });
+            } else if (p1IsWp) {
+              updateWp(p1Idx, { x: pts[p1Idx].x + 2 * dx });
+            } else if (p2IsWp) {
+              updateWp(p2Idx, { x: pts[p2Idx].x + 2 * dx });
+            }
+          }
+
+          latestWps = newWps;
+
+          const d = calculatePathString(eData.routing || 'smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
+          const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
+          if (pathEl) pathEl.setAttribute('d', d);
+
+          // Update corner preview position live
+          const nextPts = [startPt, ...newWps, endPt];
+          for (let k = 0; k < nextPts.length - 1; k++) {
+            const midK = (nextPts[k].x + nextPts[k+1].x) / 2;
+            const midY = (nextPts[k].y + nextPts[k+1].y) / 2;
+            
+            // Only update if they exist (since we will filter them to render only on actual bends)
+            const el1 = document.getElementById(`corner1-handle-${edgeId}-${k}`);
+            if (el1) { el1.style.left = `${midK}px`; el1.style.top = `${nextPts[k].y}px`; }
+            const el2 = document.getElementById(`corner2-handle-${edgeId}-${k}`);
+            if (el2) { el2.style.left = `${midK}px`; el2.style.top = `${nextPts[k+1].y}px`; }
+
+            // Midpoint handles
+            const midEl = document.getElementById(`seg-mid-${edgeId}-${k}`);
+            if (midEl) { midEl.style.left = `${midK}px`; midEl.style.top = `${midY}px`; }
+          }
+
+          // Update waypoint handles live in DOM during drag
+          newWps.forEach((wp) => {
+            const el = document.getElementById(`wp-handle-${wp.id}`);
+            if (el) { el.style.left = `${wp.x}px`; el.style.top = `${wp.y}px`; }
+          });
+
+          // Update selected edge popover position live during drag
+          let popoverX = (startPt.x + endPt.x) / 2;
+          let popoverY = (startPt.y + endPt.y) / 2;
+          if (newWps.length > 0) {
+            const midIdx = Math.floor(newWps.length / 2);
+            popoverX = newWps[midIdx].x;
+            popoverY = newWps[midIdx].y;
+          }
+          const popoverEl = document.getElementById(`selected-edge-popover-${edgeId}`);
+          if (popoverEl) {
+            popoverEl.style.left = `${popoverX}px`;
+            popoverEl.style.top = `${popoverY}px`;
+          }
+        });
+      }
+    };
+
+    const onUp = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+
+      setEdges((eds) =>
+        eds.map((ed) => {
+          if (ed.id !== edgeId) return ed;
+          return { ...ed, data: { ...(ed.data || {}), waypoints: latestWps } };
+        })
+      );
+    };
+
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  };
+
   // =========================================================
   // Table & Column Data Handlers
   // =========================================================
@@ -1869,6 +2044,44 @@ export default function CustomDiagramCanvas({
               markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
               <line x1="5" y1="1" x2="5" y2="9" stroke="currentColor" strokeWidth="1.8" />
             </marker>
+
+            {/* Dynamic Gradients for Edges */}
+            {edges.map((edge) => {
+              const edgeData = (edge.data || {}) as EdgeRelationData;
+              if (!edgeData.isGradient) return null;
+
+              const sourceNode = nodes.find((n) => n.id === edge.source);
+              const targetNode = nodes.find((n) => n.id === edge.target);
+              if (!sourceNode || !targetNode) return null;
+
+              const isSourceLeft = edge.sourceHandle?.includes('-left') ?? false;
+              const isTargetLeft = edge.targetHandle?.includes('-left') ?? false;
+              const rawStart = getHandleCoords(edge.source, edgeData.sourceColumnId, isSourceLeft);
+              const rawEnd = getHandleCoords(edge.target, edgeData.targetColumnId, isTargetLeft);
+              const startCoords = {
+                x: rawStart.x + (isSourceLeft ? -6 : 6),
+                y: rawStart.y,
+              };
+              const endCoords = {
+                x: rawEnd.x + (isTargetLeft ? -6 : 6),
+                y: rawEnd.y,
+              };
+
+              return (
+                <linearGradient
+                  key={`grad-${edge.id}`}
+                  id={`gradient-${edge.id}`}
+                  x1={startCoords.x}
+                  y1={startCoords.y}
+                  x2={endCoords.x}
+                  y2={endCoords.y}
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <stop offset="0%" stopColor={edgeData.strokeColor || '#818cf8'} />
+                  <stop offset="100%" stopColor={edgeData.strokeColorEnd || '#f43f5e'} />
+                </linearGradient>
+              );
+            })}
           </defs>
 
           {/* Render All Edges */}
@@ -1919,7 +2132,7 @@ export default function CustomDiagramCanvas({
                       id={`edge-path-double-bg-${edge.id}`}
                       d={pathString}
                       fill="none"
-                      stroke="currentColor"
+                      stroke={edgeData.isGradient ? `url(#gradient-${edge.id})` : "currentColor"}
                       strokeWidth={strokeWidthVal + 2.5}
                       markerStart={markerStart}
                       markerEnd={markerEnd}
@@ -1950,7 +2163,7 @@ export default function CustomDiagramCanvas({
                     id={`edge-path-${edge.id}`}
                     d={pathString}
                     fill="none"
-                    stroke="currentColor"
+                    stroke={edgeData.isGradient ? `url(#gradient-${edge.id})` : "currentColor"}
                     strokeWidth={strokeWidthVal}
                     strokeDasharray={
                       lineStyle === 'dashed' ? '6,4' : lineStyle === 'dotted' ? '2,5' : undefined
@@ -1966,6 +2179,7 @@ export default function CustomDiagramCanvas({
                     onDoubleClick={(e) => handleEdgeDoubleClick(e, edge)}
                   />
                 )}
+                
                 {/* Thick Invisible Hit Area for Easy Clicking & Double-Click */}
                 <path
                   d={pathString}
@@ -1979,6 +2193,70 @@ export default function CustomDiagramCanvas({
                   }}
                   onDoubleClick={(e) => handleEdgeDoubleClick(e, edge)}
                 />
+
+                {/* Thick Invisible Segment Paths for Hover & Dragging (only for selected edge) */}
+                {isSelected && (routing === 'step' || routing === 'smoothstep') && pts.map((p, k) => {
+                  if (k === pts.length - 1) return null;
+                  const p1 = pts[k];
+                  const p2 = pts[k + 1];
+                  const midX = (p1.x + p2.x) / 2;
+
+                  // Define orthogonal sub-segments paths
+                  // Segment A (Horizontal)
+                  const pathA = `M ${p1.x} ${p1.y} L ${midX} ${p1.y}`;
+                  // Segment B (Vertical)
+                  const pathB = `M ${midX} ${p1.y} L ${midX} ${p2.y}`;
+                  // Segment C (Horizontal)
+                  const pathC = `M ${midX} ${p2.y} L ${p2.x} ${p2.y}`;
+
+                  return (
+                    <g key={`drag-segs-${edge.id}-${k}`} className="pointer-events-stroke">
+                      <path
+                        d={pathA}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={14}
+                        style={{ cursor: 'ns-resize' }}
+                        onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segA')}
+                      />
+                      <path
+                        d={pathB}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={14}
+                        style={{ cursor: 'ew-resize' }}
+                        onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segB')}
+                      />
+                      <path
+                        d={pathC}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={14}
+                        style={{ cursor: 'ns-resize' }}
+                        onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segC')}
+                      />
+                    </g>
+                  );
+                })}
+
+                {/* Draggable segment for straight lines */}
+                {isSelected && routing === 'straight' && pts.map((p, k) => {
+                  if (k === pts.length - 1) return null;
+                  const p1 = pts[k];
+                  const p2 = pts[k + 1];
+                  const pathStraight = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+                  return (
+                    <path
+                      key={`drag-straight-${edge.id}-${k}`}
+                      d={pathStraight}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={14}
+                      style={{ cursor: 'move' }}
+                      onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segB')}
+                    />
+                  );
+                })}
               </g>
             );
           })}
@@ -2045,22 +2323,24 @@ export default function CustomDiagramCanvas({
                   return (
                     <div
                       key={`seg-mid-${edge.id}-${i}`}
+                      id={`seg-mid-${edge.id}-${i}`}
                       style={{
                         position: 'absolute',
                         left: `${midX}px`,
                         top: `${midY}px`,
-                        transform: 'translate(-50%, -50%) rotate(45deg)',
+                        transform: `translate(-50%, -50%) rotate(45deg) scale(${1 / zoom})`,
+                        transformOrigin: 'center center',
                         pointerEvents: 'all',
                         cursor: 'crosshair',
-                        width: '12px',
-                        height: '12px',
+                        width: '9px',
+                        height: '9px',
                         zIndex: 19,
                       }}
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         handleMidpointMouseDown(e as any, edge, i, midX, midY);
                       }}
-                      className="bg-zinc-900 border-2 border-zinc-300/50 hover:border-violet-400 hover:bg-violet-950 opacity-50 hover:opacity-100 shadow-lg transition-all duration-100"
+                      className="bg-zinc-900 border border-zinc-400/50 hover:border-violet-400 hover:bg-violet-950 opacity-60 hover:opacity-100 shadow-lg transition-all duration-100"
                       title="ลากเพื่อดัดเส้น"
                     />
                   );
@@ -2077,7 +2357,8 @@ export default function CustomDiagramCanvas({
                         position: 'absolute',
                         left: `${wp.x}px`,
                         top: `${wp.y}px`,
-                        transform: 'translate(-50%, -50%)',
+                        transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                        transformOrigin: 'center center',
                         pointerEvents: 'all',
                         cursor: 'move',
                         zIndex: 21,
@@ -2091,13 +2372,73 @@ export default function CustomDiagramCanvas({
                         setSelectedWaypoint({ edgeId: edge.id, waypointId: wp.id });
                       }}
                       onDoubleClick={(e) => handleWaypointDoubleClick(e, edge.id, wp.id)}
-                      className={`w-[15px] h-[15px] rounded-full border-2 shadow-xl transition-all ${
+                      className={`w-[11px] h-[11px] rounded-full border shadow-xl transition-all ${
                         isWpSelected
-                          ? 'bg-rose-500 border-rose-200 ring-4 ring-rose-500/30 scale-125'
-                          : 'bg-indigo-500 border-white/90 hover:bg-violet-400 hover:scale-125'
+                          ? 'bg-rose-500 border-rose-200 ring-2 ring-rose-500/30'
+                          : 'bg-indigo-500 border-white hover:bg-violet-400'
                       }`}
                       title="ลากย้าย • ดับเบิลคลิกลบ • Delete ลบ"
                     />
+                  );
+                })}
+
+                {/* ── Corner Square Handles (drag to reposition adjacent segments) ── */}
+                {(edgeData.routing === 'step' || edgeData.routing === 'smoothstep') && allPts.slice(0, -1).map((p1, i) => {
+                  const p2 = allPts[i + 1];
+                  const midX = (p1.x + p2.x) / 2;
+
+                  // ONLY render corner handles on actual bends/corners where both X and Y change
+                  const hasBend = Math.abs(p1.x - p2.x) > 5 && Math.abs(p1.y - p2.y) > 5;
+                  if (!hasBend) return null;
+
+                  return (
+                    <React.Fragment key={`corner-handles-${edge.id}-${i}`}>
+                      {/* Corner 1 (Top/Bottom-Left bend connecting Seg A & Seg B) */}
+                      <div
+                        id={`corner1-handle-${edge.id}-${i}`}
+                        style={{
+                          position: 'absolute',
+                          left: `${midX}px`,
+                          top: `${p1.y}px`,
+                          transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                          transformOrigin: 'center center',
+                          pointerEvents: 'all',
+                          cursor: 'move',
+                          width: '9px',
+                          height: '9px',
+                          zIndex: 22,
+                        }}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          handleEdgeSegmentMouseDown(e, edge, i, 'corner1');
+                        }}
+                        className="bg-zinc-950 border border-indigo-400 rounded-sm hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                        title="ลากขยับมุม"
+                      />
+
+                      {/* Corner 2 (Top/Bottom-Right bend connecting Seg B & Seg C) */}
+                      <div
+                        id={`corner2-handle-${edge.id}-${i}`}
+                        style={{
+                          position: 'absolute',
+                          left: `${midX}px`,
+                          top: `${p2.y}px`,
+                          transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                          transformOrigin: 'center center',
+                          pointerEvents: 'all',
+                          cursor: 'move',
+                          width: '9px',
+                          height: '9px',
+                          zIndex: 22,
+                        }}
+                        onMouseDown={(e) => {
+                          e.stopPropagation();
+                          handleEdgeSegmentMouseDown(e, edge, i, 'corner2');
+                        }}
+                        className="bg-zinc-950 border border-indigo-400 rounded-sm hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                        title="ลากขยับมุม"
+                      />
+                    </React.Fragment>
                   );
                 })}
               </React.Fragment>
@@ -2447,20 +2788,22 @@ export default function CustomDiagramCanvas({
           {/* Selected Edge Floating Toolbar on Canvas */}
           {selectedEdge && midPoint && (
             <div
+              id={`selected-edge-popover-${selectedEdge.id}`}
               style={{
                 position: 'absolute',
                 left: `${midPoint.x}px`,
                 top: `${midPoint.y}px`,
-                transform: 'translate(-50%, -100%) translateY(-18px)',
+                transform: `translate(-50%, -50%) translate(0px, ${-50 / zoom}px) scale(${1 / zoom})`,
+                transformOrigin: 'bottom center',
                 pointerEvents: 'all',
-                zIndex: 45,
+                zIndex: 100,
               }}
               className="flex flex-col items-center gap-2 nodrag animate-in fade-in zoom-in-95 duration-100"
               onMouseDown={(e) => e.stopPropagation()}
             >
               {/* Waypoint Hint Bar */}
               {((selectedEdge?.data as EdgeRelationData)?.waypoints?.length ?? 0) > 0 && (
-                <div className="bg-zinc-900/80 border border-zinc-800/60 rounded-full px-3 py-1 text-[9px] text-zinc-500 font-sans flex items-center gap-2 backdrop-blur-md select-none animate-in fade-in duration-200">
+                <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1 text-[9px] text-zinc-500 font-sans flex items-center gap-2 shadow-xl select-none animate-in fade-in duration-200">
                   <span className="text-zinc-400">◇</span>
                   <span>ลากจุดเพชร — ดัดเส้น</span>
                   <span className="text-zinc-700">•</span>
@@ -2471,7 +2814,7 @@ export default function CustomDiagramCanvas({
               )}
 
               {/* Main Pill Toolbar */}
-              <div className="bg-zinc-900/95 border border-zinc-800 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5 backdrop-blur-md">
+              <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5">
                 {/* Line Style Button */}
                 <button
                   onClick={() => setActiveEdgeToolbarTab(activeEdgeToolbarTab === 'line' ? null : 'line')}
@@ -2580,7 +2923,7 @@ export default function CustomDiagramCanvas({
                       el.addEventListener('pointerdown', (e) => e.stopPropagation());
                     }
                   }}
-                  className="bg-[#0d0d10] border border-zinc-800 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[252px] backdrop-blur-xl animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300"
+                  className="bg-zinc-950 border border-zinc-700 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[252px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300"
                 >
                   {/* Header */}
                   <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
@@ -2660,56 +3003,175 @@ export default function CustomDiagramCanvas({
 
                   <div className="h-px bg-zinc-800/60" />
 
-                  {/* Color + Thickness row */}
-                  <div className="flex items-end gap-3">
-                    {/* Color */}
-                    <div className="flex flex-col gap-1.5 flex-1">
-                      <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Color</span>
-                      <div className="flex flex-wrap gap-1.5 items-center">
-                        {['#818cf8','#10b981','#f43f5e','#f59e0b','#06b6d4','#64748b','#ffffff'].map((c) => {
-                          const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
-                          const isSelected = (edgeData.strokeColor || '#818cf8').toLowerCase() === c.toLowerCase();
-                          return (
+                  {/* Color Section */}
+                  {(() => {
+                    const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
+                    return (
+                      <div className="flex flex-col gap-2">
+                        {/* Tabs */}
+                        <div className="flex justify-between items-center pb-1">
+                          <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Color Style</span>
+                          <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800/80">
                             <button
-                              key={c}
-                              onClick={() => updateEdgeData({ strokeColor: c })}
-                              style={{ backgroundColor: c }}
-                              className={`w-4 h-4 rounded-full border transition-all cursor-pointer ${
-                                isSelected ? 'border-white scale-125 ring-2 ring-white/20' : 'border-zinc-700 hover:scale-110'
+                              onClick={() => updateEdgeData({ isGradient: false })}
+                              className={`px-2 py-0.5 rounded text-[8.5px] font-sans font-medium transition-all cursor-pointer ${
+                                !edgeData.isGradient
+                                  ? 'bg-zinc-800 text-zinc-100 font-bold shadow-sm'
+                                  : 'text-zinc-500 hover:text-zinc-300'
                               }`}
-                              title={c}
-                            />
-                          );
-                        })}
-                        <div className="relative w-4 h-4 rounded-full border border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 transition-all cursor-pointer">
-                          <input
-                            type="color"
-                            value={selectedEdge.data?.strokeColor || '#818cf8'}
-                            onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
-                            className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
-                          />
+                            >
+                              Solid
+                            </button>
+                            <button
+                              onClick={() => updateEdgeData({ isGradient: true, strokeColorEnd: edgeData.strokeColorEnd || '#f43f5e' })}
+                              className={`px-2 py-0.5 rounded text-[8.5px] font-sans font-medium transition-all cursor-pointer ${
+                                edgeData.isGradient
+                                  ? 'bg-zinc-800 text-zinc-100 font-bold shadow-sm'
+                                  : 'text-zinc-500 hover:text-zinc-300'
+                              }`}
+                            >
+                              Gradient
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    </div>
 
-                    {/* Thickness */}
-                    <div className="flex flex-col gap-1 w-[90px]">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Thickness</span>
-                        <span className="text-[9px] font-bold text-indigo-400 font-mono">
-                          {(selectedEdge.data?.strokeWidth !== undefined ? selectedEdge.data.strokeWidth : 2.5).toFixed(1)}px
-                        </span>
+                        {!edgeData.isGradient ? (
+                          /* SOLID COLOR PANEL */
+                          <div className="space-y-2">
+                            {/* Preset Colors */}
+                            <div className="flex flex-wrap gap-1.5 items-center">
+                              {['#818cf8','#10b981','#f43f5e','#f59e0b','#06b6d4','#64748b','#ffffff'].map((c) => {
+                                const isSelected = (edgeData.strokeColor || '#818cf8').toLowerCase() === c.toLowerCase();
+                                return (
+                                  <button
+                                    key={c}
+                                    onClick={() => updateEdgeData({ strokeColor: c })}
+                                    style={{ backgroundColor: c }}
+                                    className={`w-4.5 h-4.5 rounded-full border transition-all cursor-pointer ${
+                                      isSelected ? 'border-white scale-125 ring-2 ring-white/20' : 'border-zinc-700 hover:scale-110'
+                                    }`}
+                                    title={c}
+                                  />
+                                );
+                              })}
+                              <div className="relative w-4.5 h-4.5 rounded-full border border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 transition-all cursor-pointer">
+                                <input
+                                  type="color"
+                                  value={edgeData.strokeColor || '#818cf8'}
+                                  onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                                  className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                                />
+                              </div>
+                            </div>
+
+                            {/* HEX Input */}
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[8.5px] font-mono text-zinc-500">HEX:</span>
+                              <input
+                                type="text"
+                                maxLength={7}
+                                value={edgeData.strokeColor || '#818cf8'}
+                                onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                                className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5 text-[9px] font-mono text-zinc-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
+                                placeholder="#818cf8"
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          /* GRADIENT COLOR PANEL */
+                          <div className="space-y-2">
+                            {/* Two Color Pickers Side by Side */}
+                            <div className="flex gap-2">
+                              {/* Start Color */}
+                              <div className="flex-1 flex flex-col gap-1">
+                                <span className="text-[8px] font-sans text-zinc-500">Start (เริ่มต้น)</span>
+                                <div className="flex items-center gap-1.5 bg-zinc-900/50 border border-zinc-800/80 rounded px-1.5 py-0.5">
+                                  <div className="relative w-3.5 h-3.5 rounded border border-zinc-700 overflow-hidden shrink-0" style={{ backgroundColor: edgeData.strokeColor || '#818cf8' }}>
+                                    <input
+                                      type="color"
+                                      value={edgeData.strokeColor || '#818cf8'}
+                                      onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                                      className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                                    />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    maxLength={7}
+                                    value={edgeData.strokeColor || '#818cf8'}
+                                    onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                                    className="w-full bg-transparent text-[8.5px] font-mono text-zinc-300 focus:outline-none border-none p-0"
+                                    placeholder="#818cf8"
+                                  />
+                                </div>
+                              </div>
+
+                              {/* End Color */}
+                              <div className="flex-1 flex flex-col gap-1">
+                                <span className="text-[8px] font-sans text-zinc-500">End (สิ้นสุด)</span>
+                                <div className="flex items-center gap-1.5 bg-zinc-900/50 border border-zinc-800/80 rounded px-1.5 py-0.5">
+                                  <div className="relative w-3.5 h-3.5 rounded border border-zinc-700 overflow-hidden shrink-0" style={{ backgroundColor: edgeData.strokeColorEnd || '#f43f5e' }}>
+                                    <input
+                                      type="color"
+                                      value={edgeData.strokeColorEnd || '#f43f5e'}
+                                      onChange={(e) => updateEdgeData({ strokeColorEnd: e.target.value })}
+                                      className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                                    />
+                                  </div>
+                                  <input
+                                    type="text"
+                                    maxLength={7}
+                                    value={edgeData.strokeColorEnd || '#f43f5e'}
+                                    onChange={(e) => updateEdgeData({ strokeColorEnd: e.target.value })}
+                                    className="w-full bg-transparent text-[8.5px] font-mono text-zinc-300 focus:outline-none border-none p-0"
+                                    placeholder="#f43f5e"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Preset Gradients */}
+                            <div className="flex gap-1.5 pt-0.5">
+                              {[
+                                { start: '#818cf8', end: '#f43f5e', label: 'Indigo-Rose' },
+                                { start: '#a78bfa', end: '#f59e0b', label: 'Violet-Amber' },
+                                { start: '#10b981', end: '#06b6d4', label: 'Emerald-Teal' },
+                              ].map((g, idx) => (
+                                <button
+                                  key={idx}
+                                  onClick={() => updateEdgeData({ strokeColor: g.start, strokeColorEnd: g.end })}
+                                  className="flex-1 h-3.5 rounded border border-zinc-800/80 cursor-pointer overflow-hidden flex"
+                                  title={g.label}
+                                >
+                                  <div className="flex-1 h-full" style={{ backgroundColor: g.start }} />
+                                  <div className="flex-1 h-full" style={{ backgroundColor: g.end }} />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <input
-                        type="range"
-                        min="1.0"
-                        max="8.0"
-                        step="0.5"
-                        value={selectedEdge.data?.strokeWidth !== undefined ? selectedEdge.data.strokeWidth : 2.5}
-                        onChange={(e) => updateEdgeData({ strokeWidth: parseFloat(e.target.value) })}
-                        className="w-full accent-indigo-500 cursor-pointer h-1 rounded-lg"
-                      />
+                    );
+                  })()}
+
+                  <div className="h-px bg-zinc-800/60" />
+
+                  {/* Thickness */}
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Thickness</span>
+                      <span className="text-[9px] font-bold text-indigo-400 font-mono">
+                        {(selectedEdge.data?.strokeWidth !== undefined ? selectedEdge.data.strokeWidth : 2.5).toFixed(1)}px
+                      </span>
                     </div>
+                    <input
+                      type="range"
+                      min="1.0"
+                      max="8.0"
+                      step="0.5"
+                      value={selectedEdge.data?.strokeWidth !== undefined ? selectedEdge.data.strokeWidth : 2.5}
+                      onChange={(e) => updateEdgeData({ strokeWidth: parseFloat(e.target.value) })}
+                      className="w-full accent-indigo-500 cursor-pointer h-1 rounded-lg"
+                    />
                   </div>
                 </div>
               )}
@@ -2724,7 +3186,7 @@ export default function CustomDiagramCanvas({
                       el.addEventListener('pointerdown', (e) => e.stopPropagation());
                     }
                   }}
-                  className="bg-[#0d0d10] border border-zinc-800 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[252px] backdrop-blur-xl animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300"
+                  className="bg-zinc-950 border border-zinc-700 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[252px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300"
                 >
                   {/* Header */}
                   <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
