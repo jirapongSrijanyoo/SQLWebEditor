@@ -1636,13 +1636,27 @@ export default function CustomDiagramCanvas({
 
           let newWps = [...initialWps];
 
-          // If waypoints are empty and we drag vertical segment (segB) or corners, initialize waypoints
-          if (newWps.length === 0 && (dragType === 'segB' || dragType === 'corner1' || dragType === 'corner2')) {
-            const midX = (startPt.x + endPt.x) / 2;
-            newWps = [
-              { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
-              { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
-            ];
+          // If waypoints are empty, initialize waypoints based on which segment is dragged
+          if (newWps.length === 0) {
+            if (dragType === 'segA') {
+              const midX = startPt.x + (isSourceLeft ? -40 : 40);
+              newWps = [
+                { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
+                { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
+              ];
+            } else if (dragType === 'segC') {
+              const midX = endPt.x + (isTargetLeft ? -40 : 40);
+              newWps = [
+                { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
+                { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
+              ];
+            } else {
+              const midX = (startPt.x + endPt.x) / 2;
+              newWps = [
+                { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
+                { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
+              ];
+            }
           }
 
           const pts = [startPt, ...newWps, endPt];
@@ -1659,9 +1673,9 @@ export default function CustomDiagramCanvas({
           };
 
           if (dragType === 'segA') {
-            updateWp(segmentIndex, { y: pts[segmentIndex].y + dy });
-          } else if (dragType === 'segC') {
             updateWp(segmentIndex + 1, { y: pts[segmentIndex + 1].y + dy });
+          } else if (dragType === 'segC') {
+            updateWp(segmentIndex, { y: pts[segmentIndex].y + dy });
           } else if (dragType === 'segB') {
             const p1Idx = segmentIndex;
             const p2Idx = segmentIndex + 1;
@@ -1710,9 +1724,18 @@ export default function CustomDiagramCanvas({
 
           latestWps = newWps;
 
-          const d = calculatePathString(eData.routing || 'smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
+          // Force smoothstep routing live during segment drag
+          const d = calculatePathString('smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
           const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
-          if (pathEl) pathEl.setAttribute('d', d);
+          if (pathEl) {
+            pathEl.setAttribute('d', d);
+            pathEl.setAttribute('stroke-dasharray', '5,5'); // Display dashed line preview
+          }
+          const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edgeId}`) as SVGPathElement | null;
+          if (pathDoubleEl) {
+            pathDoubleEl.setAttribute('d', d);
+            pathDoubleEl.setAttribute('stroke-dasharray', '5,5'); // Display dashed line preview
+          }
 
           // Update segment middle handles in DOM live during drag
           const nextPts = [startPt, ...newWps, endPt];
@@ -1761,10 +1784,27 @@ export default function CustomDiagramCanvas({
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
 
+      // Remove dashed preview style
+      const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
+      if (pathEl) {
+        pathEl.removeAttribute('stroke-dasharray');
+      }
+      const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edgeId}`) as SVGPathElement | null;
+      if (pathDoubleEl) {
+        pathDoubleEl.removeAttribute('stroke-dasharray');
+      }
+
       setEdges((eds) =>
         eds.map((ed) => {
           if (ed.id !== edgeId) return ed;
-          return { ...ed, data: { ...(ed.data || {}), waypoints: latestWps } };
+          return {
+            ...ed,
+            data: {
+              ...(ed.data || {}),
+              waypoints: latestWps,
+              routing: 'smoothstep' // Auto smoothstep routing style on release!
+            }
+          };
         })
       );
     };
