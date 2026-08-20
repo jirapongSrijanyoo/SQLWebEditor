@@ -71,7 +71,7 @@ export default function RelationPanel({ selectedEdge, nodes, setEdges }: Relatio
   };
 
   const currentLineStyle = edgeData.lineStyle || 'solid';
-  const currentRouting = edgeData.routing || 'bezier';
+  const currentRouting = edgeData.routing || 'smoothstep';
   const currentStrokeColor = edgeData.strokeColor || '#818cf8';
   const currentStrokeColorEnd = edgeData.strokeColorEnd || '#f43f5e';
   const isGradient = edgeData.isGradient || false;

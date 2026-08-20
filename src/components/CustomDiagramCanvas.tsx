@@ -285,35 +285,35 @@ const renderEdgeMarker = (markerName: string, edgeId: string, color: string) => 
   switch (markerName) {
     case 'arrow':
       return (
-        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+        <marker id={id} viewBox="0 0 10 10" refX="3" refY="5"
           markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
           <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill={color} />
         </marker>
       );
     case 'filled-arrow':
       return (
-        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+        <marker id={id} viewBox="0 0 10 10" refX="3" refY="5"
           markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
           <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill={color} stroke={color} strokeWidth="1" />
         </marker>
       );
     case 'hollow-arrow':
       return (
-        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+        <marker id={id} viewBox="0 0 10 10" refX="3" refY="5"
           markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
           <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill="#09090b" stroke={color} strokeWidth="1.5" />
         </marker>
       );
     case 'double-arrow':
       return (
-        <marker id={id} viewBox="0 0 14 10" refX="13" refY="5"
+        <marker id={id} viewBox="0 0 14 10" refX="4" refY="5"
           markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
           <path d="M 1 1.5 L 7 5 L 1 8.5 M 7 1.5 L 13 5 L 7 8.5" fill="none" stroke={color} strokeWidth="1.8" />
         </marker>
       );
     case 'reverse-arrow':
       return (
-        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+        <marker id={id} viewBox="0 0 10 10" refX="3" refY="5"
           markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
           <path d="M 9 1.5 L 0 5 L 9 8.5" fill="none" stroke={color} strokeWidth="1.8" />
         </marker>
@@ -462,6 +462,54 @@ const renderEdgeMarker = (markerName: string, edgeId: string, color: string) => 
   }
 };
 
+// Helper to round corners of any sequence of coordinates
+function buildRoundedPath(pts: { x: number; y: number }[], borderRadius: number = 12): string {
+  if (pts.length < 2) return '';
+  if (pts.length === 2) {
+    const s = pts[0];
+    const t = pts[1];
+    const midX = (s.x + t.x) / 2;
+    return buildRoundedPath([s, { x: midX, y: s.y }, { x: midX, y: t.y }, t], borderRadius);
+  }
+
+  let path = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+
+    const dx1 = curr.x - prev.x;
+    const dy1 = curr.y - prev.y;
+    const len1 = Math.sqrt(dx1 * dx1 + dy1 * dy1);
+
+    const dx2 = next.x - curr.x;
+    const dy2 = next.y - curr.y;
+    const len2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+
+    if (len1 === 0 || len2 === 0) {
+      path += ` L ${curr.x} ${curr.y}`;
+      continue;
+    }
+
+    const r = Math.min(borderRadius, len1 / 2, len2 / 2);
+
+    const pStart = {
+      x: curr.x - (dx1 / len1) * r,
+      y: curr.y - (dy1 / len1) * r,
+    };
+
+    const pEnd = {
+      x: curr.x + (dx2 / len2) * r,
+      y: curr.y + (dy2 / len2) * r,
+    };
+
+    path += ` L ${pStart.x} ${pStart.y} Q ${curr.x} ${curr.y} ${pEnd.x} ${pEnd.y}`;
+  }
+
+  path += ` L ${pts[pts.length - 1].x} ${pts[pts.length - 1].y}`;
+  return path;
+}
+
 /** 3. SmoothStep (Rounded 90° Orthogonal) */
 function buildSmoothStepPath(
   sCoords: { x: number; y: number },
@@ -474,43 +522,21 @@ function buildSmoothStepPath(
   const pts = [sCoords, ...wps, tCoords];
   if (pts.length === 2) {
     const midX = (sCoords.x + tCoords.x) / 2;
-    const radius = Math.min(borderRadius, Math.abs(tCoords.x - sCoords.x) / 2, Math.abs(tCoords.y - sCoords.y) / 2);
-    if (radius <= 2) {
-      return `M ${sCoords.x} ${sCoords.y} L ${midX} ${sCoords.y} L ${midX} ${tCoords.y} L ${tCoords.x} ${tCoords.y}`;
-    }
-    const dirX1 = midX > sCoords.x ? 1 : -1;
-    const dirY = tCoords.y > sCoords.y ? 1 : -1;
-    const dirX2 = tCoords.x > midX ? 1 : -1;
-
-    return `M ${sCoords.x} ${sCoords.y} ` +
-      `L ${midX - radius * dirX1} ${sCoords.y} ` +
-      `Q ${midX} ${sCoords.y} ${midX} ${sCoords.y + radius * dirY} ` +
-      `L ${midX} ${tCoords.y - radius * dirY} ` +
-      `Q ${midX} ${tCoords.y} ${midX + radius * dirX2} ${tCoords.y} ` +
-      `L ${tCoords.x} ${tCoords.y}`;
+    return buildRoundedPath([sCoords, { x: midX, y: sCoords.y }, { x: midX, y: tCoords.y }, tCoords], borderRadius);
   }
 
-  // Orthogonal step through waypoints
-  let path = `M ${pts[0].x} ${pts[0].y}`;
+  // Expand waypoints to orthogonal segments
+  const expandedPts: { x: number; y: number }[] = [sCoords];
   for (let i = 0; i < pts.length - 1; i++) {
     const p1 = pts[i];
     const p2 = pts[i + 1];
     const midX = (p1.x + p2.x) / 2;
-    const radius = Math.min(borderRadius, Math.abs(p2.x - p1.x) / 2, Math.abs(p2.y - p1.y) / 2);
-    if (radius > 2) {
-      const dirX1 = midX > p1.x ? 1 : -1;
-      const dirY = p2.y > p1.y ? 1 : -1;
-      const dirX2 = p2.x > midX ? 1 : -1;
-      path += ` L ${midX - radius * dirX1} ${p1.y}` +
-        ` Q ${midX} ${p1.y} ${midX} ${p1.y + radius * dirY}` +
-        ` L ${midX} ${p2.y - radius * dirY}` +
-        ` Q ${midX} ${p2.y} ${midX + radius * dirX2} ${p2.y}` +
-        ` L ${p2.x} ${p2.y}`;
-    } else {
-      path += ` L ${midX} ${p1.y} L ${midX} ${p2.y} L ${p2.x} ${p2.y}`;
-    }
+    expandedPts.push({ x: midX, y: p1.y });
+    expandedPts.push({ x: midX, y: p2.y });
   }
-  return path;
+  expandedPts.push(tCoords);
+
+  return buildRoundedPath(expandedPts, borderRadius);
 }
 
 /** 4. Step (Sharp 90° Orthogonal) */
@@ -1235,7 +1261,7 @@ export default function CustomDiagramCanvas({
         sourceMarker: 'none',
         targetMarker: 'arrow',
         lineStyle: 'solid',
-        routing: 'bezier',
+        routing: 'smoothstep',
         strokeWidth: 2.5,
         sourceColumnId: sourceColId,
         targetColumnId: targetColId,
@@ -1724,17 +1750,13 @@ export default function CustomDiagramCanvas({
 
           latestWps = newWps;
 
-          // Force smoothstep routing live during segment drag
+          // Update the separate edge-drag-preview path instead of the original path!
           const d = calculatePathString('smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
-          const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
-          if (pathEl) {
-            pathEl.setAttribute('d', d);
-            pathEl.setAttribute('stroke-dasharray', '5,5'); // Display dashed line preview
-          }
-          const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edgeId}`) as SVGPathElement | null;
-          if (pathDoubleEl) {
-            pathDoubleEl.setAttribute('d', d);
-            pathDoubleEl.setAttribute('stroke-dasharray', '5,5'); // Display dashed line preview
+          const previewEl = document.getElementById('edge-drag-preview') as SVGPathElement | null;
+          if (previewEl) {
+            previewEl.setAttribute('d', d);
+            previewEl.style.display = 'block';
+            previewEl.setAttribute('stroke', eData.strokeColor || '#818cf8');
           }
 
           // Update segment middle handles in DOM live during drag
@@ -1784,14 +1806,10 @@ export default function CustomDiagramCanvas({
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
 
-      // Remove dashed preview style
-      const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
-      if (pathEl) {
-        pathEl.removeAttribute('stroke-dasharray');
-      }
-      const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edgeId}`) as SVGPathElement | null;
-      if (pathDoubleEl) {
-        pathDoubleEl.removeAttribute('stroke-dasharray');
+      // Hide the separate edge drag preview
+      const previewEl = document.getElementById('edge-drag-preview') as SVGPathElement | null;
+      if (previewEl) {
+        previewEl.style.display = 'none';
       }
 
       setEdges((eds) =>
@@ -2134,12 +2152,13 @@ export default function CustomDiagramCanvas({
           width: '6000px',
           height: '6000px',
           pointerEvents: 'none',
+          overflow: 'visible',
         }}
       >
         {/* SVG Edges Layer */}
         <svg
           className="absolute inset-0 select-none"
-          style={{ width: '6000px', height: '6000px', zIndex: 15, pointerEvents: 'none' }}
+          style={{ width: '6000px', height: '6000px', zIndex: 15, pointerEvents: 'none', overflow: 'visible' }}
         >
           <defs>
             {/* Dynamic Edge Markers tailored with exact edge colors */}
@@ -2196,6 +2215,16 @@ export default function CustomDiagramCanvas({
               );
             })}
           </defs>
+
+          {/* Edge drag preview path */}
+          <path
+            id="edge-drag-preview"
+            fill="none"
+            stroke="#818cf8"
+            strokeWidth="2.5"
+            strokeDasharray="5,5"
+            style={{ display: 'none', pointerEvents: 'none', zIndex: 18 }}
+          />
 
           {/* Render All Edges */}
           {edges.map((edge) => {
@@ -2542,8 +2571,45 @@ export default function CustomDiagramCanvas({
                         )}
                       </React.Fragment>
                     );
-                  })
                 )}
+
+                {/* ── Start Point Circle Handle ── */}
+                <div
+                  id={`seg-start-${edge.id}`}
+                  style={{
+                    position: 'absolute',
+                    left: `${startPt.x}px`,
+                    top: `${startPt.y}px`,
+                    transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                    transformOrigin: 'center center',
+                    pointerEvents: 'all',
+                    cursor: 'pointer',
+                    width: '11px',
+                    height: '11px',
+                    zIndex: 22,
+                  }}
+                  className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                  title="จุดเริ่มต้นเชื่อมต่อ"
+                />
+
+                {/* ── End Point Circle Handle ── */}
+                <div
+                  id={`seg-end-${edge.id}`}
+                  style={{
+                    position: 'absolute',
+                    left: `${endPt.x}px`,
+                    top: `${endPt.y}px`,
+                    transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                    transformOrigin: 'center center',
+                    pointerEvents: 'all',
+                    cursor: 'pointer',
+                    width: '11px',
+                    height: '11px',
+                    zIndex: 22,
+                  }}
+                  className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                  title="จุดสิ้นสุดเชื่อมต่อ"
+                />
               </React.Fragment>
             );
           })}
