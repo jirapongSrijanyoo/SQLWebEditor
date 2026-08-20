@@ -279,6 +279,189 @@ function buildBezierPath(
   return path;
 }
 
+// Helper to render edge-specific, correctly colored SVG markers/arrowheads
+const renderEdgeMarker = (markerName: string, edgeId: string, color: string) => {
+  const id = `marker-${markerName}-${edgeId}`;
+  switch (markerName) {
+    case 'arrow':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill={color} />
+        </marker>
+      );
+    case 'filled-arrow':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill={color} stroke={color} strokeWidth="1" />
+        </marker>
+      );
+    case 'hollow-arrow':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill="#09090b" stroke={color} strokeWidth="1.5" />
+        </marker>
+      );
+    case 'double-arrow':
+      return (
+        <marker id={id} viewBox="0 0 14 10" refX="13" refY="5"
+          markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 1 1.5 L 7 5 L 1 8.5 M 7 1.5 L 13 5 L 7 8.5" fill="none" stroke={color} strokeWidth="1.8" />
+        </marker>
+      );
+    case 'reverse-arrow':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 9 1.5 L 0 5 L 9 8.5" fill="none" stroke={color} strokeWidth="1.8" />
+        </marker>
+      );
+    case 'filled-circle':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <circle cx="5" cy="5" r="3.5" fill={color} />
+        </marker>
+      );
+    case 'hollow-circle':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <circle cx="5" cy="5" r="3.2" fill="#09090b" stroke={color} strokeWidth="1.6" />
+        </marker>
+      );
+    case 'filled-diamond':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 5 L 5 1.5 L 10 5 L 5 8.5 Z" fill={color} />
+        </marker>
+      );
+    case 'hollow-diamond':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 5 L 5 1.5 L 10 5 L 5 8.5 Z" fill="#09090b" stroke={color} strokeWidth="1.5" />
+        </marker>
+      );
+    case 'square-filled':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <rect x="1.5" y="1.5" width="7" height="7" fill={color} />
+        </marker>
+      );
+    case 'square-hollow':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <rect x="1.5" y="1.5" width="7" height="7" fill="#09090b" stroke={color} strokeWidth="1.5" />
+        </marker>
+      );
+    case 'crow-foot-one':
+      return (
+        <marker id={id} viewBox="-1 -1 14 12" refX="12" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 5 L 12 5 M 4 0 L 4 10 M 9 0 L 9 10" stroke={color} strokeWidth="1.6" fill="none" />
+        </marker>
+      );
+    case 'crow-foot-many':
+      return (
+        <marker id={id} viewBox="-1 -1 14 12" refX="12" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 5 L 12 5 M 7 0 L 7 10 M 12 0 L 7 5 L 12 10" stroke={color} strokeWidth="1.6" fill="none" />
+        </marker>
+      );
+    case 'crow-foot-many-plain':
+      return (
+        <marker id={id} viewBox="-1 -1 14 12" refX="12" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 0 5 L 12 5 M 12 0 L 7 5 L 12 10" stroke={color} strokeWidth="1.6" fill="none" />
+        </marker>
+      );
+    case 'crow-foot-zero-one':
+      return (
+        <marker id={id} viewBox="-1 -1 18 12" refX="16" refY="5"
+          markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 4 5 L 16 5 M 11 0 L 11 10" stroke={color} strokeWidth="1.6" fill="none" />
+          <circle cx="2" cy="5" r="2" stroke={color} strokeWidth="1.6" fill="#09090b" />
+        </marker>
+      );
+    case 'crow-foot-zero-many':
+      return (
+        <marker id={id} viewBox="-1 -1 18 12" refX="16" refY="5"
+          markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 4 5 L 16 5 M 12 0 L 7 5 L 12 10" stroke={color} strokeWidth="1.6" fill="none" />
+          <circle cx="2" cy="5" r="2" stroke={color} strokeWidth="1.6" fill="#09090b" />
+        </marker>
+      );
+    case 'uml-generalization':
+      return (
+        <marker id={id} viewBox="0 0 12 12" refX="11" refY="6"
+          markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 1 1 L 11 6 L 1 11 Z" fill="#09090b" stroke={color} strokeWidth="1.5" />
+        </marker>
+      );
+    case 'uml-composition':
+      return (
+        <marker id={id} viewBox="0 0 16 12" refX="15" refY="6"
+          markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 2 6 L 8 2 L 14 6 L 8 10 Z" fill={color} stroke={color} strokeWidth="1.2" />
+        </marker>
+      );
+    case 'uml-aggregation':
+      return (
+        <marker id={id} viewBox="0 0 16 12" refX="15" refY="6"
+          markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 2 6 L 8 2 L 14 6 L 8 10 Z" fill="#09090b" stroke={color} strokeWidth="1.5" />
+        </marker>
+      );
+    case 'uml-association':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="9" refY="5"
+          markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <path d="M 2 2 L 9 5 L 2 8" fill="none" stroke={color} strokeWidth="1.8" />
+        </marker>
+      );
+    case 'cross':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <line x1="2" y1="2" x2="8" y2="8" stroke={color} strokeWidth="1.8" />
+          <line x1="8" y1="2" x2="2" y2="8" stroke={color} strokeWidth="1.8" />
+        </marker>
+      );
+    case 'cross-in-circle':
+      return (
+        <marker id={id} viewBox="0 0 12 12" refX="10" refY="6"
+          markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <circle cx="6" cy="6" r="4.5" fill="#09090b" stroke={color} strokeWidth="1.2" />
+          <line x1="2" y1="6" x2="10" y2="6" stroke={color} strokeWidth="1.0" />
+          <line x1="6" y1="2" x2="6" y2="10" stroke={color} strokeWidth="1.0" />
+        </marker>
+      );
+    case 'double-line-marker':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <line x1="3" y1="1" x2="3" y2="9" stroke={color} strokeWidth="1.8" />
+          <line x1="7" y1="1" x2="7" y2="9" stroke={color} strokeWidth="1.8" />
+        </marker>
+      );
+    case 'crow-foot-one-only':
+      return (
+        <marker id={id} viewBox="0 0 10 10" refX="8" refY="5"
+          markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
+          <line x1="5" y1="1" x2="5" y2="9" stroke={color} strokeWidth="1.8" />
+        </marker>
+      );
+    default:
+      return null;
+  }
+};
+
 /** 3. SmoothStep (Rounded 90° Orthogonal) */
 function buildSmoothStepPath(
   sCoords: { x: number; y: number },
@@ -1387,6 +1570,26 @@ export default function CustomDiagramCanvas({
     document.addEventListener('pointerup', onUp);
   };
 
+  // Handles segment dragging (left click) or corner creation (middle click)
+  const handleSegmentMouseDownOrMiddleClick = (
+    e: React.MouseEvent,
+    edge: Edge,
+    segmentIndex: number,
+    dragType: 'segA' | 'segB' | 'segC',
+    midX: number,
+    midY: number
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.button === 1) {
+      // Middle click (wheel click) -> Add a bend/corner (waypoint) at this position!
+      handleMidpointMouseDown(e as any, edge, segmentIndex, midX, midY);
+    } else if (e.button === 0) {
+      // Left click -> Drag the segment
+      handleEdgeSegmentMouseDown(e, edge, segmentIndex, dragType);
+    }
+  };
+
   // Segment & Corner Drag Handler
   const handleEdgeSegmentMouseDown = (
     e: React.MouseEvent,
@@ -1510,28 +1713,31 @@ export default function CustomDiagramCanvas({
           const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
           if (pathEl) pathEl.setAttribute('d', d);
 
-          // Update corner preview position live
+          // Update segment middle handles in DOM live during drag
           const nextPts = [startPt, ...newWps, endPt];
           for (let k = 0; k < nextPts.length - 1; k++) {
-            const midK = (nextPts[k].x + nextPts[k+1].x) / 2;
-            const midY = (nextPts[k].y + nextPts[k+1].y) / 2;
-            
-            // Only update if they exist (since we will filter them to render only on actual bends)
-            const el1 = document.getElementById(`corner1-handle-${edgeId}-${k}`);
-            if (el1) { el1.style.left = `${midK}px`; el1.style.top = `${nextPts[k].y}px`; }
-            const el2 = document.getElementById(`corner2-handle-${edgeId}-${k}`);
-            if (el2) { el2.style.left = `${midK}px`; el2.style.top = `${nextPts[k+1].y}px`; }
+            const pk1 = nextPts[k];
+            const pk2 = nextPts[k + 1];
+            const mkX = (pk1.x + pk2.x) / 2;
 
-            // Midpoint handles
-            const midEl = document.getElementById(`seg-mid-${edgeId}-${k}`);
-            if (midEl) { midEl.style.left = `${midK}px`; midEl.style.top = `${midY}px`; }
+            // Orthogonal segments
+            const mkXA = (pk1.x + mkX) / 2;
+            const elA = document.getElementById(`seg-mid-a-${edgeId}-${k}`);
+            if (elA) { elA.style.left = `${mkXA}px`; elA.style.top = `${pk1.y}px`; }
+
+            const mkYB = (pk1.y + pk2.y) / 2;
+            const elB = document.getElementById(`seg-mid-b-${edgeId}-${k}`);
+            if (elB) { elB.style.left = `${mkX}px`; elB.style.top = `${mkYB}px`; }
+
+            const mkXC = (mkX + pk2.x) / 2;
+            const elC = document.getElementById(`seg-mid-c-${edgeId}-${k}`);
+            if (elC) { elC.style.left = `${mkXC}px`; elC.style.top = `${pk2.y}px`; }
+
+            // Straight segments
+            const mkY = (pk1.y + pk2.y) / 2;
+            const elS = document.getElementById(`seg-mid-straight-${edgeId}-${k}`);
+            if (elS) { elS.style.left = `${mkX}px`; elS.style.top = `${mkY}px`; }
           }
-
-          // Update waypoint handles live in DOM during drag
-          newWps.forEach((wp) => {
-            const el = document.getElementById(`wp-handle-${wp.id}`);
-            if (el) { el.style.left = `${wp.x}px`; el.style.top = `${wp.y}px`; }
-          });
 
           // Update selected edge popover position live during drag
           let popoverX = (startPt.x + endPt.x) / 2;
@@ -1895,155 +2101,21 @@ export default function CustomDiagramCanvas({
           style={{ width: '6000px', height: '6000px', zIndex: 15, pointerEvents: 'none' }}
         >
           <defs>
-            {/* 1. Standard Arrow */}
-            <marker id="marker-arrow" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill="currentColor" />
-            </marker>
+            {/* Dynamic Edge Markers tailored with exact edge colors */}
+            {edges.map((edge) => {
+              const edgeData = (edge.data || {}) as EdgeRelationData;
+              const strokeColor = edgeData.strokeColor || '#64748b';
+              const strokeColorEnd = edgeData.strokeColorEnd || strokeColor;
+              const colorStart = strokeColor;
+              const colorEnd = edgeData.isGradient ? strokeColorEnd : strokeColor;
 
-            {/* 2. Filled Arrow */}
-            <marker id="marker-filled-arrow" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill="currentColor" stroke="currentColor" strokeWidth="1" />
-            </marker>
-
-            {/* 3. Hollow Arrow */}
-            <marker id="marker-hollow-arrow" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 0 1.5 L 9 5 L 0 8.5 Z" fill="#09090b" stroke="currentColor" strokeWidth="1.5" />
-            </marker>
-
-            {/* 4. Double Arrow */}
-            <marker id="marker-double-arrow" viewBox="0 0 14 10" refX="13" refY="5"
-              markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 1 1.5 L 7 5 L 1 8.5 M 7 1.5 L 13 5 L 7 8.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            </marker>
-
-            {/* 5. Reverse Arrow */}
-            <marker id="marker-reverse-arrow" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 9 1.5 L 0 5 L 9 8.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            </marker>
-
-            {/* 6. Filled Circle */}
-            <marker id="marker-filled-circle" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <circle cx="5" cy="5" r="3.5" fill="currentColor" />
-            </marker>
-
-            {/* 7. Hollow Circle */}
-            <marker id="marker-hollow-circle" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <circle cx="5" cy="5" r="3.2" fill="#09090b" stroke="currentColor" strokeWidth="1.6" />
-            </marker>
-
-            {/* 8. Filled Diamond */}
-            <marker id="marker-filled-diamond" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 0 5 L 5 1.5 L 10 5 L 5 8.5 Z" fill="currentColor" />
-            </marker>
-
-            {/* 9. Hollow Diamond */}
-            <marker id="marker-hollow-diamond" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 0 5 L 5 1.5 L 10 5 L 5 8.5 Z" fill="#09090b" stroke="currentColor" strokeWidth="1.5" />
-            </marker>
-
-            {/* 10. Filled Square */}
-            <marker id="marker-square-filled" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <rect x="1.5" y="1.5" width="7" height="7" fill="currentColor" />
-            </marker>
-
-            {/* 11. Hollow Square */}
-            <marker id="marker-square-hollow" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <rect x="1.5" y="1.5" width="7" height="7" fill="#09090b" stroke="currentColor" strokeWidth="1.5" />
-            </marker>
-
-            {/* 12. Crow's Foot: Exactly One (||) */}
-            <marker id="marker-crow-foot-one" viewBox="-1 -1 14 12" refX="12" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 0 5 L 12 5 M 4 0 L 4 10 M 9 0 L 9 10" stroke="currentColor" strokeWidth="1.6" fill="none" />
-            </marker>
-
-            {/* 13. Crow's Foot: One or Many (|<) */}
-            <marker id="marker-crow-foot-many" viewBox="-1 -1 14 12" refX="12" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-               <path d="M 0 5 L 12 5 M 7 0 L 7 10 M 12 0 L 7 5 L 12 10" stroke="currentColor" strokeWidth="1.6" fill="none" />
-            </marker>
-
-            {/* 14. Crow's Foot: Many Plain (<) */}
-            <marker id="marker-crow-foot-many-plain" viewBox="-1 -1 14 12" refX="12" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-               <path d="M 0 5 L 12 5 M 12 0 L 7 5 L 12 10" stroke="currentColor" strokeWidth="1.6" fill="none" />
-            </marker>
-
-            {/* 15. Crow's Foot: Zero or One (O|) */}
-            <marker id="marker-crow-foot-zero-one" viewBox="-1 -1 18 12" refX="16" refY="5"
-              markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 4 5 L 16 5 M 11 0 L 11 10" stroke="currentColor" strokeWidth="1.6" fill="none" />
-              <circle cx="2" cy="5" r="2" stroke="currentColor" strokeWidth="1.6" fill="#09090b" />
-            </marker>
-
-            {/* 16. Crow's Foot: Zero or Many (O<) */}
-            <marker id="marker-crow-foot-zero-many" viewBox="-1 -1 18 12" refX="16" refY="5"
-              markerWidth="6" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 4 5 L 16 5 M 12 0 L 7 5 L 12 10" stroke="currentColor" strokeWidth="1.6" fill="none" />
-              <circle cx="2" cy="5" r="2" stroke="currentColor" strokeWidth="1.6" fill="#09090b" />
-            </marker>
-
-            {/* 17. UML: Generalization */}
-            <marker id="marker-uml-generalization" viewBox="0 0 12 12" refX="11" refY="6"
-              markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 1 1 L 11 6 L 1 11 Z" fill="#09090b" stroke="currentColor" strokeWidth="1.5" />
-            </marker>
-
-            {/* 18. UML: Composition */}
-            <marker id="marker-uml-composition" viewBox="0 0 16 12" refX="15" refY="6"
-              markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 2 6 L 8 2 L 14 6 L 8 10 Z" fill="currentColor" stroke="currentColor" strokeWidth="1.2" />
-            </marker>
-
-            {/* 19. UML: Aggregation */}
-            <marker id="marker-uml-aggregation" viewBox="0 0 16 12" refX="15" refY="6"
-              markerWidth="6" markerHeight="6" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 2 6 L 8 2 L 14 6 L 8 10 Z" fill="#09090b" stroke="currentColor" strokeWidth="1.5" />
-            </marker>
-
-            {/* 20. UML: Association */}
-            <marker id="marker-uml-association" viewBox="0 0 10 10" refX="9" refY="5"
-              markerWidth="5" markerHeight="5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <path d="M 2 2 L 9 5 L 2 8" fill="none" stroke="currentColor" strokeWidth="1.8" />
-            </marker>
-
-            {/* 21. Cross (x) */}
-            <marker id="marker-cross" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <line x1="2" y1="2" x2="8" y2="8" stroke="currentColor" strokeWidth="1.8" />
-              <line x1="8" y1="2" x2="2" y2="8" stroke="currentColor" strokeWidth="1.8" />
-            </marker>
-
-            {/* 22. Cross in Circle */}
-            <marker id="marker-cross-in-circle" viewBox="0 0 12 12" refX="10" refY="6"
-              markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <circle cx="6" cy="6" r="4.5" fill="#09090b" stroke="currentColor" strokeWidth="1.2" />
-              <line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" strokeWidth="1.0" />
-              <line x1="6" y1="2" x2="6" y2="10" stroke="currentColor" strokeWidth="1.0" />
-            </marker>
-
-            {/* 23. Double Line */}
-            <marker id="marker-double-line-marker" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <line x1="3" y1="1" x2="3" y2="9" stroke="currentColor" strokeWidth="1.8" />
-              <line x1="7" y1="1" x2="7" y2="9" stroke="currentColor" strokeWidth="1.8" />
-            </marker>
-
-            {/* 24. One Only (|) */}
-            <marker id="marker-crow-foot-one-only" viewBox="0 0 10 10" refX="8" refY="5"
-              markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse" markerUnits="strokeWidth">
-              <line x1="5" y1="1" x2="5" y2="9" stroke="currentColor" strokeWidth="1.8" />
-            </marker>
+              return (
+                <React.Fragment key={`markers-${edge.id}`}>
+                  {edgeData.sourceMarker && edgeData.sourceMarker !== 'none' && renderEdgeMarker(edgeData.sourceMarker, edge.id, colorStart)}
+                  {edgeData.targetMarker && edgeData.targetMarker !== 'none' && renderEdgeMarker(edgeData.targetMarker, edge.id, colorEnd)}
+                </React.Fragment>
+              );
+            })}
 
             {/* Dynamic Gradients for Edges */}
             {edges.map((edge) => {
@@ -2117,10 +2189,10 @@ export default function CustomDiagramCanvas({
             const pts = [startCoords, ...wps, endCoords];
 
             const markerStart = edgeData.sourceMarker && edgeData.sourceMarker !== 'none'
-              ? `url(#marker-${edgeData.sourceMarker})`
+              ? `url(#marker-${edgeData.sourceMarker}-${edge.id})`
               : undefined;
             const markerEnd = edgeData.targetMarker && edgeData.targetMarker !== 'none'
-              ? `url(#marker-${edgeData.targetMarker})`
+              ? `url(#marker-${edgeData.targetMarker}-${edge.id})`
               : undefined;
 
             return (
@@ -2217,7 +2289,7 @@ export default function CustomDiagramCanvas({
                         stroke="transparent"
                         strokeWidth={14}
                         style={{ cursor: 'ns-resize' }}
-                        onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segA')}
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segA', (p1.x + midX)/2, p1.y)}
                       />
                       <path
                         d={pathB}
@@ -2225,7 +2297,7 @@ export default function CustomDiagramCanvas({
                         stroke="transparent"
                         strokeWidth={14}
                         style={{ cursor: 'ew-resize' }}
-                        onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segB')}
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segB', midX, (p1.y + p2.y)/2)}
                       />
                       <path
                         d={pathC}
@@ -2233,7 +2305,7 @@ export default function CustomDiagramCanvas({
                         stroke="transparent"
                         strokeWidth={14}
                         style={{ cursor: 'ns-resize' }}
-                        onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segC')}
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segC', (midX + p2.x)/2, p2.y)}
                       />
                     </g>
                   );
@@ -2245,6 +2317,8 @@ export default function CustomDiagramCanvas({
                   const p1 = pts[k];
                   const p2 = pts[k + 1];
                   const pathStraight = `M ${p1.x} ${p1.y} L ${p2.x} ${p2.y}`;
+                  const midStX = (p1.x + p2.x) / 2;
+                  const midStY = (p1.y + p2.y) / 2;
                   return (
                     <path
                       key={`drag-straight-${edge.id}-${k}`}
@@ -2253,7 +2327,7 @@ export default function CustomDiagramCanvas({
                       stroke="transparent"
                       strokeWidth={14}
                       style={{ cursor: 'move' }}
-                      onMouseDown={(e) => handleEdgeSegmentMouseDown(e, edge, k, 'segB')}
+                      onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, k, 'segB', midStX, midStY)}
                     />
                   );
                 })}
@@ -2315,132 +2389,119 @@ export default function CustomDiagramCanvas({
 
             return (
               <React.Fragment key={edge.id}>
-                {/* ── Segment Midpoint Diamond Handles (drag to bend / add waypoint) ── */}
-                {allPts.slice(0, -1).map((p1, i) => {
-                  const p2 = allPts[i + 1];
-                  const midX = (p1.x + p2.x) / 2;
-                  const midY = (p1.y + p2.y) / 2;
-                  return (
-                    <div
-                      key={`seg-mid-${edge.id}-${i}`}
-                      id={`seg-mid-${edge.id}-${i}`}
-                      style={{
-                        position: 'absolute',
-                        left: `${midX}px`,
-                        top: `${midY}px`,
-                        transform: `translate(-50%, -50%) rotate(45deg) scale(${1 / zoom})`,
-                        transformOrigin: 'center center',
-                        pointerEvents: 'all',
-                        cursor: 'crosshair',
-                        width: '9px',
-                        height: '9px',
-                        zIndex: 19,
-                      }}
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        handleMidpointMouseDown(e as any, edge, i, midX, midY);
-                      }}
-                      className="bg-zinc-900 border border-zinc-400/50 hover:border-violet-400 hover:bg-violet-950 opacity-60 hover:opacity-100 shadow-lg transition-all duration-100"
-                      title="ลากเพื่อดัดเส้น"
-                    />
-                  );
-                })}
-
-                {/* ── Existing Waypoint Circle Handles (drag to reposition, dblclick to delete) ── */}
-                {wps.map((wp, index) => {
-                  const isWpSelected = selectedWaypoint?.edgeId === edge.id && selectedWaypoint?.waypointId === wp.id;
-                  return (
-                    <div
-                      key={wp.id}
-                      id={`wp-handle-${wp.id}`}
-                      style={{
-                        position: 'absolute',
-                        left: `${wp.x}px`,
-                        top: `${wp.y}px`,
-                        transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                        transformOrigin: 'center center',
-                        pointerEvents: 'all',
-                        cursor: 'move',
-                        zIndex: 21,
-                      }}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        handleWaypointMouseDown(e, edge.id, wp.id, index);
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedWaypoint({ edgeId: edge.id, waypointId: wp.id });
-                      }}
-                      onDoubleClick={(e) => handleWaypointDoubleClick(e, edge.id, wp.id)}
-                      className={`w-[11px] h-[11px] rounded-full border shadow-xl transition-all ${
-                        isWpSelected
-                          ? 'bg-rose-500 border-rose-200 ring-2 ring-rose-500/30'
-                          : 'bg-indigo-500 border-white hover:bg-violet-400'
-                      }`}
-                      title="ลากย้าย • ดับเบิลคลิกลบ • Delete ลบ"
-                    />
-                  );
-                })}
-
-                {/* ── Corner Square Handles (drag to reposition adjacent segments) ── */}
-                {(edgeData.routing === 'step' || edgeData.routing === 'smoothstep') && allPts.slice(0, -1).map((p1, i) => {
-                  const p2 = allPts[i + 1];
-                  const midX = (p1.x + p2.x) / 2;
-
-                  // ONLY render corner handles on actual bends/corners where both X and Y change
-                  const hasBend = Math.abs(p1.x - p2.x) > 5 && Math.abs(p1.y - p2.y) > 5;
-                  if (!hasBend) return null;
-
-                  return (
-                    <React.Fragment key={`corner-handles-${edge.id}-${i}`}>
-                      {/* Corner 1 (Top/Bottom-Left bend connecting Seg A & Seg B) */}
+                {/* ── Segment Middle Handles (circle handles in the middle of each straight segment) ── */}
+                {routing === 'straight' ? (
+                  allPts.slice(0, -1).map((p1, i) => {
+                    const p2 = allPts[i + 1];
+                    const midX = (p1.x + p2.x) / 2;
+                    const midY = (p1.y + p2.y) / 2;
+                    return (
                       <div
-                        id={`corner1-handle-${edge.id}-${i}`}
+                        key={`seg-mid-straight-${edge.id}-${i}`}
+                        id={`seg-mid-straight-${edge.id}-${i}`}
                         style={{
                           position: 'absolute',
                           left: `${midX}px`,
-                          top: `${p1.y}px`,
+                          top: `${midY}px`,
                           transform: `translate(-50%, -50%) scale(${1 / zoom})`,
                           transformOrigin: 'center center',
                           pointerEvents: 'all',
                           cursor: 'move',
-                          width: '9px',
-                          height: '9px',
-                          zIndex: 22,
+                          width: '11px',
+                          height: '11px',
+                          zIndex: 21,
                         }}
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                          handleEdgeSegmentMouseDown(e, edge, i, 'corner1');
-                        }}
-                        className="bg-zinc-950 border border-indigo-400 rounded-sm hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                        title="ลากขยับมุม"
+                        onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segB', midX, midY)}
+                        className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                        title="ลากขยับเส้น • คลิกกลางเพิ่มมุม"
                       />
+                    );
+                  })
+                ) : (
+                  allPts.slice(0, -1).map((p1, i) => {
+                    const p2 = allPts[i + 1];
+                    const midX = (p1.x + p2.x) / 2;
 
-                      {/* Corner 2 (Top/Bottom-Right bend connecting Seg B & Seg C) */}
-                      <div
-                        id={`corner2-handle-${edge.id}-${i}`}
-                        style={{
-                          position: 'absolute',
-                          left: `${midX}px`,
-                          top: `${p2.y}px`,
-                          transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                          transformOrigin: 'center center',
-                          pointerEvents: 'all',
-                          cursor: 'move',
-                          width: '9px',
-                          height: '9px',
-                          zIndex: 22,
-                        }}
-                        onMouseDown={(e) => {
-                          e.stopPropagation();
-                          handleEdgeSegmentMouseDown(e, edge, i, 'corner2');
-                        }}
-                        className="bg-zinc-950 border border-indigo-400 rounded-sm hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
-                        title="ลากขยับมุม"
-                      />
-                    </React.Fragment>
-                  );
-                })}
+                    const midXA = (p1.x + midX) / 2;
+                    const midXB = midX;
+                    const midYB = (p1.y + p2.y) / 2;
+                    const midXC = (midX + p2.x) / 2;
+
+                    const hasA = Math.abs(p1.x - midX) > 5;
+                    const hasB = Math.abs(p1.y - p2.y) > 5;
+                    const hasC = Math.abs(midX - p2.x) > 5;
+
+                    return (
+                      <React.Fragment key={`seg-mids-ortho-${edge.id}-${i}`}>
+                        {/* Segment A (Horizontal) */}
+                        {hasA && (
+                          <div
+                            id={`seg-mid-a-${edge.id}-${i}`}
+                            style={{
+                              position: 'absolute',
+                              left: `${midXA}px`,
+                              top: `${p1.y}px`,
+                              transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                              transformOrigin: 'center center',
+                              pointerEvents: 'all',
+                              cursor: 'ns-resize',
+                              width: '11px',
+                              height: '11px',
+                              zIndex: 21,
+                            }}
+                            onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segA', midXA, p1.y)}
+                            className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                            title="ลากขยับเส้นแนวตั้ง • คลิกกลางเพิ่มมุม"
+                          />
+                        )}
+
+                        {/* Segment B (Vertical) */}
+                        {hasB && (
+                          <div
+                            id={`seg-mid-b-${edge.id}-${i}`}
+                            style={{
+                              position: 'absolute',
+                              left: `${midXB}px`,
+                              top: `${midYB}px`,
+                              transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                              transformOrigin: 'center center',
+                              pointerEvents: 'all',
+                              cursor: 'ew-resize',
+                              width: '11px',
+                              height: '11px',
+                              zIndex: 21,
+                            }}
+                            onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segB', midXB, midYB)}
+                            className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                            title="ลากขยับเส้นแนวนอน • คลิกกลางเพิ่มมุม"
+                          />
+                        )}
+
+                        {/* Segment C (Horizontal) */}
+                        {hasC && (
+                          <div
+                            id={`seg-mid-c-${edge.id}-${i}`}
+                            style={{
+                              position: 'absolute',
+                              left: `${midXC}px`,
+                              top: `${p2.y}px`,
+                              transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                              transformOrigin: 'center center',
+                              pointerEvents: 'all',
+                              cursor: 'ns-resize',
+                              width: '11px',
+                              height: '11px',
+                              zIndex: 21,
+                            }}
+                            onMouseDown={(e) => handleSegmentMouseDownOrMiddleClick(e, edge, i, 'segC', midXC, p2.y)}
+                            className="bg-zinc-950 border-2 border-indigo-400 rounded-full hover:bg-indigo-500 hover:border-white shadow-xl transition-all duration-100"
+                            title="ลากขยับเส้นแนวตั้ง • คลิกกลางเพิ่มมุม"
+                          />
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
               </React.Fragment>
             );
           })}
@@ -2793,8 +2854,8 @@ export default function CustomDiagramCanvas({
                 position: 'absolute',
                 left: `${midPoint.x}px`,
                 top: `${midPoint.y}px`,
-                transform: `translate(-50%, -50%) translate(0px, ${-50 / zoom}px) scale(${1 / zoom})`,
-                transformOrigin: 'bottom center',
+                transform: `translate(-50%, -50%) translate(0px, ${50 / zoom}px) scale(${1 / zoom})`,
+                transformOrigin: 'top center',
                 pointerEvents: 'all',
                 zIndex: 100,
               }}
@@ -2802,16 +2863,13 @@ export default function CustomDiagramCanvas({
               onMouseDown={(e) => e.stopPropagation()}
             >
               {/* Waypoint Hint Bar */}
-              {((selectedEdge?.data as EdgeRelationData)?.waypoints?.length ?? 0) > 0 && (
-                <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1 text-[9px] text-zinc-500 font-sans flex items-center gap-2 shadow-xl select-none animate-in fade-in duration-200">
-                  <span className="text-zinc-400">◇</span>
-                  <span>ลากจุดเพชร — ดัดเส้น</span>
-                  <span className="text-zinc-700">•</span>
-                  <span>ลากจุดกลม — ย้าย</span>
-                  <span className="text-zinc-700">•</span>
-                  <span>ดับเบิลคลิก — ลบ</span>
-                </div>
-              )}
+              <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1 text-[9px] text-zinc-500 font-sans flex items-center gap-2 shadow-xl select-none animate-in fade-in duration-200">
+                <span className="text-zinc-400">●</span>
+                <span>ลากจุดกลม — ขยับเส้น</span>
+                <span className="text-zinc-700">•</span>
+                <span className="text-zinc-400">◇</span>
+                <span>คลิกกลาง — เพิ่มมุม</span>
+              </div>
 
               {/* Main Pill Toolbar */}
               <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5">
