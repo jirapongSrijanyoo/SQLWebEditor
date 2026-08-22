@@ -202,7 +202,6 @@ export function drawioOrthogonalRoute(
     } else {
       // Connect orthogonally with an elbow corner
       if (i === 0) {
-        // First segment follows handle orientation
         orthoPts.push({ x: p2.x, y: p1.y });
       } else {
         orthoPts.push({ x: p1.x, y: p2.y });
@@ -214,12 +213,32 @@ export function drawioOrthogonalRoute(
   return orthoPts;
 }
 
+/**
+ * Returns the full array of routed points for an edge
+ */
+export function getDrawioEdgePoints(
+  sourcePt: Point,
+  targetPt: Point,
+  isSourceLeft: boolean,
+  isTargetLeft: boolean,
+  waypoints: Waypoint[] = [],
+  routing: string = 'smoothstep'
+): Point[] {
+  if (routing === 'straight') {
+    return [sourcePt, ...waypoints.map((w) => ({ x: w.x, y: w.y })), targetPt];
+  }
+  if (!waypoints || waypoints.length === 0) {
+    return drawioEntityRelationRoute(sourcePt, targetPt, isSourceLeft, isTargetLeft, 28);
+  }
+  return drawioOrthogonalRoute(sourcePt, targetPt, waypoints, isSourceLeft, isTargetLeft, 24);
+}
+
 // =========================================================
 // 4. Draw.io Segment Extraction & Dragging Calculations
 // =========================================================
 
 /**
- * Extracts all drawable segments from a point list for interactive dragging.
+ * Extracts all draggable segments from a point list (matching mxEdgeSegmentHandler.createBends)
  */
 export function getDrawioSegments(pts: Point[]): SegmentInfo[] {
   const segs: SegmentInfo[] = [];
@@ -242,47 +261,79 @@ export function getDrawioSegments(pts: Point[]): SegmentInfo[] {
 }
 
 /**
- * Calculates updated waypoints when dragging a segment (like draw.io mxEdgeSegmentHandler).
+ * Adjusts points when dragging a segment (Draw.io mxEdgeSegmentHandler algorithm)
  */
-export function calculateDrawioSegmentDrag(
-  startPt: Point,
-  endPt: Point,
-  currentWaypoints: Waypoint[],
-  segIndex: number,
+export function dragDrawioSegment(
+  pts: Point[],
+  segIdx: number,
   newX: number,
-  newY: number,
-  isHorizontal: boolean
-): Waypoint[] {
-  // If 0 waypoints exist, dragging a segment converts into 2 waypoints (draw.io stepped pattern)
-  if (!currentWaypoints || currentWaypoints.length === 0) {
-    if (isHorizontal) {
-      return [
-        { id: `wp_${Date.now()}_1`, x: startPt.x + (endPt.x - startPt.x) * 0.33, y: newY },
-        { id: `wp_${Date.now()}_2`, x: startPt.x + (endPt.x - startPt.x) * 0.66, y: newY },
-      ];
+  newY: number
+): Point[] {
+  if (!pts || pts.length < 2 || segIdx < 0 || segIdx >= pts.length - 1) return pts;
+
+  const result = pts.map((p) => ({ ...p }));
+  const p1 = result[segIdx];
+  const p2 = result[segIdx + 1];
+  const isHorizontal = Math.abs(p1.y - p2.y) <= Math.abs(p1.x - p2.x);
+
+  if (isHorizontal) {
+    // Horizontal segment: move in Y
+    if (segIdx === 0) {
+      // First segment: insert new corner
+      const midX = (p1.x + p2.x) / 2;
+      result.splice(1, 0, { x: midX, y: p1.y }, { x: midX, y: newY });
+      result[3].y = newY;
+    } else if (segIdx === result.length - 2) {
+      // Last segment
+      const midX = (p1.x + p2.x) / 2;
+      result[segIdx].y = newY;
+      result.splice(segIdx + 1, 0, { x: midX, y: newY }, { x: midX, y: p2.y });
     } else {
-      return [
-        { id: `wp_${Date.now()}_1`, x: newX, y: startPt.y + (endPt.y - startPt.y) * 0.33 },
-        { id: `wp_${Date.now()}_2`, x: newX, y: startPt.y + (endPt.y - startPt.y) * 0.66 },
-      ];
+      // Middle horizontal segment: adjust both connected vertices in Y
+      result[segIdx].y = newY;
+      result[segIdx + 1].y = newY;
+    }
+  } else {
+    // Vertical segment: move in X
+    if (segIdx === 0) {
+      const midY = (p1.y + p2.y) / 2;
+      result.splice(1, 0, { x: p1.x, y: midY }, { x: newX, y: midY });
+      result[3].x = newX;
+    } else if (segIdx === result.length - 2) {
+      const midY = (p1.y + p2.y) / 2;
+      result[segIdx].x = newX;
+      result.splice(segIdx + 1, 0, { x: newX, y: midY }, { x: p2.x, y: midY });
+    } else {
+      // Middle vertical segment: adjust both connected vertices in X
+      result[segIdx].x = newX;
+      result[segIdx + 1].x = newX;
     }
   }
 
-  const updated = currentWaypoints.map((w) => ({ ...w }));
+  return simplifyDrawioPoints(result);
+}
 
-  // Waypoint index corresponds to segIndex - 1 and segIndex
-  const wpIndex1 = segIndex - 1;
-  const wpIndex2 = segIndex;
+/**
+ * Simplifies a point array by merging collinear or near-duplicate adjacent points
+ */
+export function simplifyDrawioPoints(pts: Point[]): Point[] {
+  if (!pts || pts.length <= 2) return pts;
+  const result: Point[] = [pts[0]];
 
-  if (wpIndex1 >= 0 && wpIndex1 < updated.length) {
-    if (isHorizontal) updated[wpIndex1].y = newY;
-    else updated[wpIndex1].x = newX;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = result[result.length - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+
+    const isDuplicate = Math.hypot(curr.x - prev.x, curr.y - prev.y) < 1;
+    const isCollinearX = Math.abs(prev.x - curr.x) < 1 && Math.abs(curr.x - next.x) < 1;
+    const isCollinearY = Math.abs(prev.y - curr.y) < 1 && Math.abs(curr.y - next.y) < 1;
+
+    if (!isDuplicate && !isCollinearX && !isCollinearY) {
+      result.push(curr);
+    }
   }
 
-  if (wpIndex2 >= 0 && wpIndex2 < updated.length) {
-    if (isHorizontal) updated[wpIndex2].y = newY;
-    else updated[wpIndex2].x = newX;
-  }
-
-  return updated;
+  result.push(pts[pts.length - 1]);
+  return result;
 }

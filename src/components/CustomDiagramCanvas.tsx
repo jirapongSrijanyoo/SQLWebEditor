@@ -27,6 +27,11 @@ import {
   buildDrawioRoundedPath,
   drawioEntityRelationRoute,
   drawioOrthogonalRoute,
+  getDrawioEdgePoints,
+  getDrawioSegments,
+  dragDrawioSegment,
+  simplifyDrawioPoints,
+  Point,
 } from '../utils/drawioEngine';
 
 interface CustomDiagramCanvasProps {
@@ -1599,50 +1604,41 @@ export default function CustomDiagramCanvas({
     document.addEventListener('pointerup', onUp);
   };
 
-  // Waypoint Dragging
-  const handleWaypointMouseDown = (e: React.MouseEvent, edgeId: string, waypointId: string, index: number) => {
+  // ── Draw.io Segment Drag Handler (moves the entire horizontal or vertical segment) ──
+  const handleSegmentMouseDown = (
+    e: React.MouseEvent | React.PointerEvent,
+    edge: Edge,
+    segIndex: number,
+    initialPts: Point[]
+  ) => {
     e.stopPropagation();
     e.preventDefault();
-    const edge = edgesRef.current.find((ed) => ed.id === edgeId);
-    const wps: Waypoint[] = (edge?.data as any)?.waypoints ?? [];
-    const wp = wps[index];
-    if (!wp) return;
-
     pushToHistory();
-    const startClientX = e.clientX;
-    const startClientY = e.clientY;
-    const startWpX = wp.x;
-    const startWpY = wp.y;
-    let latestX = startWpX;
-    let latestY = startWpY;
+
+    const startClientX = (e as any).clientX;
+    const startClientY = (e as any).clientY;
+    const p1 = initialPts[segIndex];
+    const p2 = initialPts[segIndex + 1];
+    if (!p1 || !p2) return;
+
+    let latestPts = initialPts;
     let rafActive = false;
 
     const onMove = (ev: PointerEvent) => {
-      latestX = Math.round((startWpX + (ev.clientX - startClientX) / zoomRef.current) / 5) * 5;
-      latestY = Math.round((startWpY + (ev.clientY - startClientY) / zoomRef.current) / 5) * 5;
+      const dx = (ev.clientX - startClientX) / zoomRef.current;
+      const dy = (ev.clientY - startClientY) / zoomRef.current;
+      const newX = Math.round((p1.x + dx) / 5) * 5;
+      const newY = Math.round((p1.y + dy) / 5) * 5;
 
-      const curEdge = edgesRef.current.find((ed) => ed.id === edgeId);
-      if (!curEdge) return;
-      const eData = (curEdge.data || {}) as EdgeRelationData;
-      const isSourceLeft = curEdge.sourceHandle?.includes('-left') ?? false;
-      const isTargetLeft = curEdge.targetHandle?.includes('-left') ?? false;
-      const sCoords = getHandleCoords(curEdge.source, eData.sourceColumnId, isSourceLeft);
-      const tCoords = getHandleCoords(curEdge.target, eData.targetColumnId, isTargetLeft);
+      latestPts = dragDrawioSegment(initialPts, segIndex, newX, newY);
 
       if (!rafActive) {
         rafActive = true;
         requestAnimationFrame(() => {
           rafActive = false;
-          const newWps = [...(eData.waypoints || [])];
-          if (newWps[index]) newWps[index] = { ...newWps[index], x: latestX, y: latestY };
-          const d = calculatePathString(eData.routing || 'smoothstep', sCoords, tCoords, isSourceLeft, isTargetLeft, newWps);
-          const pathEl = document.getElementById(`edge-path-${edgeId}`) as SVGPathElement | null;
+          const d = buildDrawioRoundedPath(latestPts, 10, true);
+          const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
           if (pathEl) pathEl.setAttribute('d', d);
-          const wpEl = document.getElementById(`wp-handle-${waypointId}`) as HTMLElement | null;
-          if (wpEl) {
-            wpEl.style.left = `${latestX}px`;
-            wpEl.style.top = `${latestY}px`;
-          }
         });
       }
     };
@@ -1651,13 +1647,94 @@ export default function CustomDiagramCanvas({
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
 
+      const intermediatePts = latestPts.slice(1, -1);
+      const newWaypoints: Waypoint[] = intermediatePts.map((p, idx) => ({
+        id: `wp_${Date.now()}_${idx}`,
+        x: p.x,
+        y: p.y,
+      }));
+
       setEdges((eds) =>
-        eds.map((ed) => {
-          if (ed.id !== edgeId) return ed;
-          const newWps = [...((ed.data as any)?.waypoints || [])];
-          if (newWps[index]) newWps[index] = { ...newWps[index], x: latestX, y: latestY };
-          return { ...ed, data: { ...(ed.data || {}), waypoints: newWps } };
-        })
+        eds.map((ed) =>
+          ed.id !== edge.id
+            ? ed
+            : {
+                ...ed,
+                data: {
+                  ...(ed.data || {}),
+                  waypoints: newWaypoints,
+                },
+              }
+        )
+      );
+    };
+
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+  };
+
+  // ── Draw.io Corner Bend Drag Handler (moves a specific corner in 2D) ──
+  const handleCornerMouseDown = (
+    e: React.MouseEvent | React.PointerEvent,
+    edge: Edge,
+    cornerIdx: number,
+    initialPts: Point[]
+  ) => {
+    e.stopPropagation();
+    e.preventDefault();
+    pushToHistory();
+
+    const startClientX = (e as any).clientX;
+    const startClientY = (e as any).clientY;
+    const ptIndex = cornerIdx + 1;
+    const targetPt = initialPts[ptIndex];
+    if (!targetPt) return;
+
+    let latestPts = initialPts.map((p) => ({ ...p }));
+    let rafActive = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startClientX) / zoomRef.current;
+      const dy = (ev.clientY - startClientY) / zoomRef.current;
+      const newX = Math.round((targetPt.x + dx) / 5) * 5;
+      const newY = Math.round((targetPt.y + dy) / 5) * 5;
+
+      latestPts[ptIndex] = { x: newX, y: newY };
+
+      if (!rafActive) {
+        rafActive = true;
+        requestAnimationFrame(() => {
+          rafActive = false;
+          const d = buildDrawioRoundedPath(latestPts, 10, true);
+          const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
+          if (pathEl) pathEl.setAttribute('d', d);
+        });
+      }
+    };
+
+    const onUp = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+
+      const intermediatePts = latestPts.slice(1, -1);
+      const newWaypoints: Waypoint[] = intermediatePts.map((p, idx) => ({
+        id: `wp_${Date.now()}_${idx}`,
+        x: p.x,
+        y: p.y,
+      }));
+
+      setEdges((eds) =>
+        eds.map((ed) =>
+          ed.id !== edge.id
+            ? ed
+            : {
+                ...ed,
+                data: {
+                  ...(ed.data || {}),
+                  waypoints: newWaypoints,
+                },
+              }
+        )
       );
     };
 
@@ -1678,228 +1755,6 @@ export default function CustomDiagramCanvas({
         return { ...ed, data: { ...(ed.data || {}), waypoints: [...oldWps, newWp] } };
       })
     );
-  };
-
-  // Delete Waypoint on Double Click
-  const handleWaypointDoubleClick = (e: React.MouseEvent, edgeId: string, waypointId: string) => {
-    e.stopPropagation();
-    pushToHistory();
-    setEdges((eds) =>
-      eds.map((edge) => {
-        if (edge.id !== edgeId) return edge;
-        const newWps = ((edge.data as any)?.waypoints || []).filter((wp: Waypoint) => wp.id !== waypointId);
-        return { ...edge, data: { ...(edge.data || {}), waypoints: newWps } };
-      })
-    );
-  };
-
-  // Midpoint Handle Drag — creates a new waypoint and immediately begins dragging it (draw.io style)
-  const handleMidpointMouseDown = (e: React.MouseEvent | React.PointerEvent, edge: Edge, segmentIndex: number, midX: number, midY: number) => {
-    e.stopPropagation();
-    e.preventDefault();
-    pushToHistory();
-
-    const newWpId = `wp_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`;
-    const oldWps: Waypoint[] = (edge.data as any)?.waypoints || [];
-    const newWps = [...oldWps];
-    newWps.splice(segmentIndex, 0, { id: newWpId, x: midX, y: midY });
-
-    // Eagerly update ref so drag handlers see the new waypoint immediately
-    edgesRef.current = edgesRef.current.map((ed) =>
-      ed.id !== edge.id ? ed : { ...ed, data: { ...(ed.data || {}), waypoints: newWps } }
-    );
-    setEdges(edgesRef.current as any);
-    setSelectedWaypoint({ edgeId: edge.id, waypointId: newWpId });
-
-    // Immediately start dragging the new waypoint — no second click needed
-    const startClientX = (e as any).clientX;
-    const startClientY = (e as any).clientY;
-    let latestX = midX;
-    let latestY = midY;
-    let rafActive = false;
-
-    const onMove = (ev: PointerEvent) => {
-      latestX = Math.round((midX + (ev.clientX - startClientX) / zoomRef.current) / 5) * 5;
-      latestY = Math.round((midY + (ev.clientY - startClientY) / zoomRef.current) / 5) * 5;
-
-      const curEdge = edgesRef.current.find((ed) => ed.id === edge.id);
-      if (!curEdge) return;
-      const eData = (curEdge.data || {}) as EdgeRelationData;
-      const isSourceLeft = curEdge.sourceHandle?.includes('-left') ?? false;
-      const isTargetLeft = curEdge.targetHandle?.includes('-left') ?? false;
-      const sCoords = getHandleCoords(curEdge.source, eData.sourceColumnId, isSourceLeft);
-      const tCoords = getHandleCoords(curEdge.target, eData.targetColumnId, isTargetLeft);
-
-      if (!rafActive) {
-        rafActive = true;
-        requestAnimationFrame(() => {
-          rafActive = false;
-          const liveWps = [...(eData.waypoints || [])];
-          const idx = liveWps.findIndex((wp) => wp.id === newWpId);
-          if (idx >= 0) liveWps[idx] = { ...liveWps[idx], x: latestX, y: latestY };
-          const d = calculatePathString(eData.routing || 'smoothstep', sCoords, tCoords, isSourceLeft, isTargetLeft, liveWps);
-          const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
-          if (pathEl) pathEl.setAttribute('d', d);
-          const wpEl = document.getElementById(`wp-handle-${newWpId}`) as HTMLElement | null;
-          if (wpEl) { wpEl.style.left = `${latestX}px`; wpEl.style.top = `${latestY}px`; }
-        });
-      }
-    };
-
-    const onUp = () => {
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-      setEdges((eds) =>
-        eds.map((ed) => {
-          if (ed.id !== edge.id) return ed;
-          const wps = [...((ed.data as any)?.waypoints || [])];
-          const idx = wps.findIndex((wp: Waypoint) => wp.id === newWpId);
-          if (idx >= 0) wps[idx] = { ...wps[idx], x: latestX, y: latestY };
-          return { ...ed, data: { ...(ed.data || {}), waypoints: wps } };
-        })
-      );
-    };
-
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
-  };
-
-  // Handles segment dragging (left click) or corner creation (middle click)
-  // dragDesc encodes exactly which waypoints to move and on which axis:
-  //   { axis: 'y', wpIndices: [0] }  => move wps[0].y by dy
-  //   { axis: 'x', wpIndices: [0,1] } => move wps[0].x and wps[1].x by dx
-  type DragDescriptor = { axis: 'x' | 'y'; wpIndices: number[] };
-
-  const handleSegmentMouseDownOrMiddleClick = (
-    e: React.MouseEvent,
-    edge: Edge,
-    desc: DragDescriptor,
-    midX: number,
-    midY: number,
-    wpInsertIndex: number  // where to insert if middle-clicked
-  ) => {
-    e.stopPropagation();
-    e.preventDefault();
-    if (e.button === 1) {
-      handleMidpointMouseDown(e as any, edge, wpInsertIndex, midX, midY);
-    } else if (e.button === 0) {
-      handleEdgeSegmentDrag(e, edge, desc);
-    }
-  };
-
-  // New clean segment drag handler using explicit descriptor
-  const handleEdgeSegmentDrag = (
-    e: React.MouseEvent,
-    edge: Edge,
-    desc: DragDescriptor
-  ) => {
-    e.stopPropagation();
-    e.preventDefault();
-    pushToHistory();
-
-    const edgeId = edge.id;
-    const startClientX = e.clientX;
-    const startClientY = e.clientY;
-
-    const initialEdge = edgesRef.current.find((ed) => ed.id === edgeId);
-    if (!initialEdge) return;
-
-    const initialWps: Waypoint[] = [...((initialEdge.data as any)?.waypoints || [])];
-    const isSourceLeft = initialEdge.sourceHandle?.includes('-left') ?? false;
-    const isTargetLeft = initialEdge.targetHandle?.includes('-left') ?? false;
-
-    const eDataInit = (initialEdge.data || {}) as EdgeRelationData;
-    const rawStart = getHandleCoords(initialEdge.source, eDataInit.sourceColumnId, isSourceLeft);
-    const rawEnd   = getHandleCoords(initialEdge.target, eDataInit.targetColumnId, isTargetLeft);
-    const startPt  = { x: rawStart.x + (isSourceLeft ? -6 : 6), y: rawStart.y };
-    const endPt    = { x: rawEnd.x   + (isTargetLeft ? -6 : 6), y: rawEnd.y };
-
-    // If no waypoints yet, auto-create them based on the drag axis
-    let workingWps = [...initialWps];
-    if (workingWps.length === 0) {
-      const midX = (startPt.x + endPt.x) / 2;
-      if (desc.axis === 'y') {
-        // Moving a horizontal segment up/down: create 2 waypoints at the mid-x column
-        workingWps = [
-          { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
-          { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
-        ];
-      } else {
-        // Moving the vertical centre segment left/right
-        workingWps = [
-          { id: `wp_auto_1_${Date.now()}`, x: midX, y: startPt.y },
-          { id: `wp_auto_2_${Date.now()}`, x: midX, y: endPt.y }
-        ];
-      }
-    }
-
-    let latestWps = [...workingWps];
-    let rafActive = false;
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = Math.round((ev.clientX - startClientX) / zoomRef.current / 5) * 5;
-      const dy = Math.round((ev.clientY - startClientY) / zoomRef.current / 5) * 5;
-
-      const curEdge = edgesRef.current.find((ed) => ed.id === edgeId);
-      if (!curEdge) return;
-      const eData = (curEdge.data || {}) as EdgeRelationData;
-
-      if (!rafActive) {
-        rafActive = true;
-        requestAnimationFrame(() => {
-          rafActive = false;
-
-          const newWps = workingWps.map((wp) => ({ ...wp }));
-
-          // Apply delta to the exact waypoint indices specified by the descriptor
-          for (const idx of desc.wpIndices) {
-            if (idx >= 0 && idx < newWps.length) {
-              if (desc.axis === 'y') {
-                newWps[idx] = { ...newWps[idx], y: Math.round((workingWps[idx].y + dy) / 5) * 5 };
-              } else {
-                newWps[idx] = { ...newWps[idx], x: Math.round((workingWps[idx].x + dx) / 5) * 5 };
-              }
-            }
-          }
-
-          latestWps = newWps;
-
-          // Show drag preview
-          const d = calculatePathString(eData.routing || 'smoothstep', startPt, endPt, isSourceLeft, isTargetLeft, newWps);
-          const previewEl = document.getElementById('edge-drag-preview') as SVGPathElement | null;
-          if (previewEl) {
-            previewEl.setAttribute('d', d);
-            previewEl.style.display = 'block';
-            previewEl.setAttribute('stroke', eData.strokeColor || '#818cf8');
-          }
-        });
-      }
-    };
-
-    const onUp = () => {
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-
-      const previewEl = document.getElementById('edge-drag-preview') as SVGPathElement | null;
-      if (previewEl) previewEl.style.display = 'none';
-
-      setEdges((eds) =>
-        eds.map((ed) => {
-          if (ed.id !== edgeId) return ed;
-          return {
-            ...ed,
-            data: {
-              ...(ed.data || {}),
-              waypoints: latestWps,
-              routing: 'smoothstep'
-            }
-          };
-        })
-      );
-    };
-
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
   };
 
   // =========================================================
@@ -2460,12 +2315,12 @@ export default function CustomDiagramCanvas({
           />
         </svg>
 
-        {/* Waypoint & Segment Midpoint Handles Layer — zIndex 30 keeps handles above tables (25) */}
+        {/* Draw.io Waypoint & Segment Handles Layer — zIndex 30 keeps handles above tables (25) */}
         <div className="absolute inset-0 pointer-events-none" style={{ width: '6000px', height: '6000px', zIndex: 30 }}>
           {edges.map((edge) => {
             if (selectedEdge?.id !== edge.id) return null;
             const edgeData = (edge.data || {}) as EdgeRelationData;
-            const routing = edgeData.routing || 'bezier';
+            const routing = edgeData.routing || 'smoothstep';
             const wps: Waypoint[] = edgeData.waypoints || [];
             const isSourceLeft = edge.sourceHandle?.includes('-left') ?? false;
             const isTargetLeft = edge.targetHandle?.includes('-left') ?? false;
@@ -2473,76 +2328,71 @@ export default function CustomDiagramCanvas({
             const rawEnd = getHandleCoords(edge.target, edgeData.targetColumnId, isTargetLeft);
             const startPt = { x: rawStart.x + (isSourceLeft ? -6 : 6), y: rawStart.y };
             const endPt   = { x: rawEnd.x   + (isTargetLeft ? -6 : 6), y: rawEnd.y };
-            const allPts  = [startPt, ...wps, endPt];
+
+            // Calculate the exact routed points from draw.io engine
+            const allPts = getDrawioEdgePoints(startPt, endPt, isSourceLeft, isTargetLeft, wps, routing);
+            const segments = getDrawioSegments(allPts);
+            const cornerBends = allPts.slice(1, -1);
 
             return (
               <React.Fragment key={edge.id}>
-                {/* ── Waypoint Handles (Points explicitly created by the user) ── */}
-                {wps.map((wp, wpIndex) => {
-                  const isSelectedWp = selectedWaypoint?.edgeId === edge.id && selectedWaypoint?.waypointId === wp.id;
-                  return (
-                    <div
-                      key={`wp-handle-${wp.id}`}
-                      id={`wp-handle-${wp.id}`}
-                      style={{
-                        position: 'absolute',
-                        left: `${wp.x}px`,
-                        top: `${wp.y}px`,
-                        transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                        transformOrigin: 'center center',
-                        pointerEvents: 'all',
-                        width: '14px',
-                        height: '14px',
-                        zIndex: 35,
-                        cursor: 'move',
-                      }}
-                      onMouseDown={(e) => {
-                        e.stopPropagation();
-                        setSelectedWaypoint({ edgeId: edge.id, waypointId: wp.id });
-                        handleWaypointMouseDown(e, edge.id, wp.id, wpIndex);
-                      }}
-                      onDoubleClick={(e) => handleWaypointDoubleClick(e, edge.id, wp.id)}
-                      className={`rounded-full border-2 transition-all duration-100 flex items-center justify-center ${
-                        isSelectedWp
-                          ? 'bg-violet-500 border-white ring-4 ring-violet-500/40 scale-125'
-                          : 'bg-indigo-500 border-zinc-950 hover:bg-violet-400 hover:scale-125'
-                      }`}
-                      title="ลากขยับมุมหัก • ดับเบิลคลิกเพื่อลบมุมนี้"
-                    >
-                      <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                    </div>
-                  );
-                })}
+                {/* ── Draw.io Segment Midpoint Handles (cyan rectangular bars for 1D segment dragging) ── */}
+                {segments.map((seg) => (
+                  <div
+                    key={`seg-handle-${edge.id}-${seg.index}`}
+                    id={`seg-handle-${edge.id}-${seg.index}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${seg.mid.x}px`,
+                      top: `${seg.mid.y}px`,
+                      transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                      transformOrigin: 'center center',
+                      pointerEvents: 'all',
+                      cursor: seg.isHorizontal ? 'ns-resize' : 'ew-resize',
+                      width: seg.isHorizontal ? '16px' : '8px',
+                      height: seg.isHorizontal ? '8px' : '16px',
+                      zIndex: 32,
+                    }}
+                    onMouseDown={(e) => handleSegmentMouseDown(e, edge, seg.index, allPts)}
+                    className="bg-cyan-500 border border-white rounded shadow-md hover:bg-cyan-400 hover:scale-125 transition-all duration-100 flex items-center justify-center"
+                    title={seg.isHorizontal ? 'ลากขยับท่อนแนวนอนขึ้น/ลง (Draw.io Style)' : 'ลากขยับท่อนแนวตั้งซ้าย/ขวา (Draw.io Style)'}
+                  />
+                ))}
 
-                {/* ── Segment Midpoint Handles (+) for creating new bends explicitly ── */}
-                {allPts.slice(0, -1).map((p1, segIdx) => {
-                  const p2 = allPts[segIdx + 1];
-                  const midX = (p1.x + p2.x) / 2;
-                  const midY = (p1.y + p2.y) / 2;
-                  return (
-                    <div
-                      key={`seg-mid-${edge.id}-${segIdx}`}
-                      id={`seg-mid-${edge.id}-${segIdx}`}
-                      style={{
-                        position: 'absolute',
-                        left: `${midX}px`,
-                        top: `${midY}px`,
-                        transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                        transformOrigin: 'center center',
-                        pointerEvents: 'all',
-                        cursor: 'crosshair',
-                        width: '12px',
-                        height: '12px',
-                        zIndex: 32,
-                      }}
-                      onMouseDown={(e) => handleMidpointMouseDown(e, edge, segIdx, midX, midY)}
-                      className="bg-zinc-950 border-2 border-indigo-400/90 rounded-full hover:bg-indigo-500 hover:scale-125 hover:border-white shadow-xl transition-all duration-100 flex items-center justify-center"
-                      title="คลิกหรือลากเพื่อเพิ่มมุมหักใหม่ตรงนี้"
-                    >
-                      <div className="w-1 h-1 rounded-full bg-indigo-300 pointer-events-none" />
-                    </div>
-                  );
-                })}
+                {/* ── Draw.io Corner Bend Handles (violet dots for 2D corner repositioning) ── */}
+                {cornerBends.map((corner, cornerIdx) => (
+                  <div
+                    key={`corner-handle-${edge.id}-${cornerIdx}`}
+                    id={`corner-handle-${edge.id}-${cornerIdx}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${corner.x}px`,
+                      top: `${corner.y}px`,
+                      transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                      transformOrigin: 'center center',
+                      pointerEvents: 'all',
+                      width: '12px',
+                      height: '12px',
+                      zIndex: 35,
+                      cursor: 'move',
+                    }}
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      handleCornerMouseDown(e, edge, cornerIdx, allPts);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      // Delete this corner
+                      const newPts = allPts.filter((_, idx) => idx !== cornerIdx + 1);
+                      const newWps = newPts.slice(1, -1).map((p, i) => ({ id: `wp_${Date.now()}_${i}`, x: p.x, y: p.y }));
+                      setEdges((eds) => eds.map((ed) => ed.id !== edge.id ? ed : { ...ed, data: { ...(ed.data || {}), waypoints: newWps } }));
+                    }}
+                    className="rounded-full bg-violet-500 border-2 border-white shadow-lg hover:bg-violet-400 hover:scale-125 transition-all duration-100 flex items-center justify-center"
+                    title="ลากขยับมุมหักอิสระ • ดับเบิลคลิกเพื่อลบมุมนี้"
+                  >
+                    <div className="w-1 h-1 rounded-full bg-white" />
+                  </div>
+                ))}
 
                 {/* ── Start Point Circle Handle (Reconnect source) ── */}
                 <div
