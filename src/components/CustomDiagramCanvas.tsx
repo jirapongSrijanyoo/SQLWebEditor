@@ -26,13 +26,16 @@ import { useToast } from './Toast';
 import {
   buildDrawioRoundedPath,
   drawioEntityRelationRoute,
+  drawioSelfLoopRoute,
   drawioOrthogonalRoute,
   getDrawioEdgePoints,
   getDrawioSegments,
   dragDrawioSegment,
   simplifyDrawioPoints,
   Point,
+  Rect,
 } from '../utils/drawioEngine';
+import { calculateAlignmentGuides, NodeBox } from '../utils/alignmentGuide';
 
 interface CustomDiagramCanvasProps {
   nodes: Node[];
@@ -52,6 +55,7 @@ const DATA_TYPES: DataType[] = [
 const ROUTINGS = [
   { value: 'smoothstep', label: 'Entity Relation (โค้งมน)', desc: 'Draw.io ERD Smooth' },
   { value: 'step', label: 'Entity Relation (มุมฉาก 90°)', desc: 'Draw.io ERD Sharp' },
+  { value: 'bezier', label: 'Smooth Bezier (เส้นโค้ง)', desc: 'Smooth Spline' },
   { value: 'straight', label: 'Straight (เส้นตรง)', desc: 'Direct Line' },
 ];
 
@@ -512,13 +516,22 @@ function buildSmoothStepPath(
   isSourceLeft: boolean,
   isTargetLeft: boolean,
   wps: Waypoint[] = [],
-  borderRadius: number = 10
+  borderRadius: number = 10,
+  sourceRect?: Rect,
+  targetRect?: Rect,
+  isSelfLoop: boolean = false,
+  edgeIndex: number = 0,
+  totalEdgesInPair: number = 1
 ): string {
-  if (!wps || wps.length === 0) {
-    const pts = drawioEntityRelationRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, 28);
+  if (isSelfLoop && (!wps || wps.length === 0)) {
+    const pts = drawioSelfLoopRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, sourceRect, edgeIndex, 28);
     return buildDrawioRoundedPath(pts, borderRadius, true);
   }
-  const pts = drawioOrthogonalRoute(sCoords, tCoords, wps, isSourceLeft, isTargetLeft, 24);
+  if (!wps || wps.length === 0) {
+    const pts = drawioEntityRelationRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, sourceRect, targetRect, edgeIndex, totalEdgesInPair, 28);
+    return buildDrawioRoundedPath(pts, borderRadius, true);
+  }
+  const pts = drawioOrthogonalRoute(sCoords, tCoords, wps, isSourceLeft, isTargetLeft, sourceRect, targetRect, edgeIndex, totalEdgesInPair, 24);
   return buildDrawioRoundedPath(pts, borderRadius, true);
 }
 
@@ -528,13 +541,22 @@ function buildStepPath(
   tCoords: { x: number; y: number },
   isSourceLeft: boolean = false,
   isTargetLeft: boolean = true,
-  wps: Waypoint[] = []
+  wps: Waypoint[] = [],
+  sourceRect?: Rect,
+  targetRect?: Rect,
+  isSelfLoop: boolean = false,
+  edgeIndex: number = 0,
+  totalEdgesInPair: number = 1
 ): string {
-  if (!wps || wps.length === 0) {
-    const pts = drawioEntityRelationRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, 28);
+  if (isSelfLoop && (!wps || wps.length === 0)) {
+    const pts = drawioSelfLoopRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, sourceRect, edgeIndex, 28);
     return buildDrawioRoundedPath(pts, 0, false);
   }
-  const pts = drawioOrthogonalRoute(sCoords, tCoords, wps, isSourceLeft, isTargetLeft, 24);
+  if (!wps || wps.length === 0) {
+    const pts = drawioEntityRelationRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, sourceRect, targetRect, edgeIndex, totalEdgesInPair, 28);
+    return buildDrawioRoundedPath(pts, 0, false);
+  }
+  const pts = drawioOrthogonalRoute(sCoords, tCoords, wps, isSourceLeft, isTargetLeft, sourceRect, targetRect, edgeIndex, totalEdgesInPair, 24);
   return buildDrawioRoundedPath(pts, 0, false);
 }
 
@@ -646,13 +668,18 @@ function calculatePathString(
   isSourceLeft: boolean,
   isTargetLeft: boolean,
   wps: Waypoint[] = [],
-  borderRadius: number = 12
+  borderRadius: number = 10,
+  sourceRect?: Rect,
+  targetRect?: Rect,
+  isSelfLoop: boolean = false,
+  edgeIndex: number = 0,
+  totalEdgesInPair: number = 1
 ): string {
   switch (routing) {
     case 'bezier':
       return buildBezierPath(sCoords, tCoords, isSourceLeft, isTargetLeft, wps);
     case 'step':
-      return buildStepPath(sCoords, tCoords, isSourceLeft, isTargetLeft, wps);
+      return buildStepPath(sCoords, tCoords, isSourceLeft, isTargetLeft, wps, sourceRect, targetRect, isSelfLoop, edgeIndex, totalEdgesInPair);
     case 'step-loop':
       return buildStepLoopPath(sCoords, tCoords, wps);
     case 'zigzag':
@@ -663,7 +690,19 @@ function calculatePathString(
       return buildStraightPath([sCoords, ...wps, tCoords]);
     case 'smoothstep':
     default:
-      return buildSmoothStepPath(sCoords, tCoords, isSourceLeft, isTargetLeft, wps, borderRadius);
+      return buildSmoothStepPath(
+        sCoords,
+        tCoords,
+        isSourceLeft,
+        isTargetLeft,
+        wps,
+        borderRadius,
+        sourceRect,
+        targetRect,
+        isSelfLoop,
+        edgeIndex,
+        totalEdgesInPair
+      );
   }
 }
 
@@ -734,6 +773,37 @@ export default function CustomDiagramCanvas({
   useEffect(() => { selectedEdgeRef.current = selectedEdge; }, [selectedEdge]);
   useEffect(() => { connectingRef.current = connecting; }, [connecting]);
 
+  // Memoized Table Bounding Boxes for Obstacle Avoidance Routing
+  const nodeRects = useMemo(() => {
+    const map = new Map<string, Rect>();
+    nodes.forEach((n) => {
+      const cols = (n.data as TableData).columns || [];
+      const height = HEADER_HEIGHT + Math.max(1, cols.length) * ROW_HEIGHT + 16;
+      map.set(n.id, {
+        x: n.position.x,
+        y: n.position.y,
+        width: TABLE_WIDTH,
+        height,
+      });
+    });
+    return map;
+  }, [nodes]);
+
+  // Multi-edge parallel lane grouping
+  const edgePairStats = useMemo(() => {
+    const map = new Map<string, { total: number; edges: string[] }>();
+    edges.forEach((edge) => {
+      const pairKey = [edge.source, edge.target].sort().join(':::');
+      if (!map.has(pairKey)) {
+        map.set(pairKey, { total: 0, edges: [] });
+      }
+      const stat = map.get(pairKey)!;
+      stat.total++;
+      stat.edges.push(edge.id);
+    });
+    return map;
+  }, [edges]);
+
   // Update connection data helper
   const updateEdgeData = (fields: Partial<EdgeRelationData>) => {
     const activeEdge = selectedEdgeRef.current;
@@ -789,8 +859,10 @@ export default function CustomDiagramCanvas({
 
     const isSourceLeft = edge.sourceHandle?.includes('-left') ?? false;
     const isTargetLeft = edge.targetHandle?.includes('-left') ?? false;
-    const start = getHandleCoords(edge.source, edgeData.sourceColumnId, isSourceLeft);
-    const end = getHandleCoords(edge.target, edgeData.targetColumnId, isTargetLeft);
+    const rawStart = getHandleCoords(edge.source, edgeData.sourceColumnId, isSourceLeft);
+    const rawEnd = getHandleCoords(edge.target, edgeData.targetColumnId, isTargetLeft);
+    const startPt = { x: rawStart.x + (isSourceLeft ? -6 : 6), y: rawStart.y };
+    const endPt = { x: rawEnd.x + (isTargetLeft ? -6 : 6), y: rawEnd.y };
 
     const wps = edgeData.waypoints || [];
     if (wps.length > 0) {
@@ -798,9 +870,23 @@ export default function CustomDiagramCanvas({
       return { x: wps[midIdx].x, y: wps[midIdx].y };
     }
 
+    const isSelf = edge.source === edge.target;
+    const sCols = (sourceNode.data as TableData).columns || [];
+    const tCols = (targetNode.data as TableData).columns || [];
+    const sRect = { x: sourceNode.position.x, y: sourceNode.position.y, width: TABLE_WIDTH, height: HEADER_HEIGHT + Math.max(1, sCols.length) * ROW_HEIGHT + 16 };
+    const tRect = { x: targetNode.position.x, y: targetNode.position.y, width: TABLE_WIDTH, height: HEADER_HEIGHT + Math.max(1, tCols.length) * ROW_HEIGHT + 16 };
+
+    const pts = getDrawioEdgePoints(startPt, endPt, isSourceLeft, isTargetLeft, wps, edgeData.routing || 'smoothstep', sRect, tRect, isSelf);
+    if (pts && pts.length >= 2) {
+      const midIdx = Math.floor(pts.length / 2);
+      const p1 = pts[midIdx - 1];
+      const p2 = pts[midIdx];
+      return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    }
+
     return {
-      x: (start.x + end.x) / 2,
-      y: (start.y + end.y) / 2,
+      x: (startPt.x + endPt.x) / 2,
+      y: (startPt.y + endPt.y) / 2,
     };
   };
 
@@ -1534,7 +1620,29 @@ export default function CustomDiagramCanvas({
       const tCoords = getHandleCoords(edge.target, edgeData.targetColumnId, isTargetLeft,
         edge.target === movedNodeId ? newPos : undefined);
       const wps = edgeData.waypoints || [];
-      const d = calculatePathString(edgeData.routing || 'smoothstep', sCoords, tCoords, isSourceLeft, isTargetLeft, wps);
+
+      const sNode = nodesRef.current.find((n) => n.id === edge.source);
+      const tNode = nodesRef.current.find((n) => n.id === edge.target);
+      const sPos = edge.source === movedNodeId ? newPos : sNode?.position;
+      const tPos = edge.target === movedNodeId ? newPos : tNode?.position;
+      const sCols = (sNode?.data as TableData)?.columns || [];
+      const tCols = (tNode?.data as TableData)?.columns || [];
+      const sRect = sPos ? { x: sPos.x, y: sPos.y, width: TABLE_WIDTH, height: HEADER_HEIGHT + Math.max(1, sCols.length) * ROW_HEIGHT + 16 } : undefined;
+      const tRect = tPos ? { x: tPos.x, y: tPos.y, width: TABLE_WIDTH, height: HEADER_HEIGHT + Math.max(1, tCols.length) * ROW_HEIGHT + 16 } : undefined;
+      const isSelf = edge.source === edge.target;
+
+      const d = calculatePathString(
+        edgeData.routing || 'smoothstep',
+        sCoords,
+        tCoords,
+        isSourceLeft,
+        isTargetLeft,
+        wps,
+        edgeData.borderRadius !== undefined ? edgeData.borderRadius : 10,
+        sRect,
+        tRect,
+        isSelf
+      );
       const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
       if (pathEl) {
         pathEl.setAttribute('d', d);
@@ -1548,7 +1656,7 @@ export default function CustomDiagramCanvas({
     });
   }, [getHandleCoords]);
 
-  // Node Drag
+  // Node Drag with Draw.io Smart Alignment Guides (mxGuide 6-point snapping)
   const handleNodeMouseDown = (e: React.MouseEvent, nodeId: string) => {
     if (e.button === 1) return;
     const target = e.target as HTMLElement;
@@ -1570,6 +1678,9 @@ export default function CustomDiagramCanvas({
     const startNodeX = node.position.x;
     const startNodeY = node.position.y;
 
+    const movingCols = (node.data as TableData).columns || [];
+    const movingHeight = HEADER_HEIGHT + Math.max(1, movingCols.length) * ROW_HEIGHT + 16;
+
     setSelectedEdge(null);
     setSelectedWaypoint(null);
     pushToHistory();
@@ -1587,48 +1698,60 @@ export default function CustomDiagramCanvas({
     let rafActive = false;
 
     const onMove = (ev: PointerEvent) => {
-      latestX = Math.round((startNodeX + (ev.clientX - startX) / zoomRef.current) / 5) * 5;
-      latestY = Math.round((startNodeY + (ev.clientY - startY) / zoomRef.current) / 5) * 5;
+      const rawX = startNodeX + (ev.clientX - startX) / zoomRef.current;
+      const rawY = startNodeY + (ev.clientY - startY) / zoomRef.current;
 
-      // Smart snapping alignment guides
-      const otherNodes = nodesRef.current.filter((n) => n.id !== nodeId);
-      let snappedX = false;
-      let snappedY = false;
+      const nodeBoxes: NodeBox[] = nodesRef.current.map((n) => {
+        const cols = (n.data as TableData).columns || [];
+        return {
+          id: n.id,
+          x: n.position.x,
+          y: n.position.y,
+          width: TABLE_WIDTH,
+          height: HEADER_HEIGHT + Math.max(1, cols.length) * ROW_HEIGHT + 16,
+        };
+      });
 
-      for (const other of otherNodes) {
-        if (Math.abs(latestX - other.position.x) < 3) {
-          latestX = other.position.x;
-          snappedX = true;
-          const lineEl = document.getElementById('guide-line-v');
-          if (lineEl) {
-            lineEl.setAttribute('x1', String(latestX));
-            lineEl.setAttribute('x2', String(latestX));
-            lineEl.style.display = 'block';
-          }
-          break;
+      const alignRes = calculateAlignmentGuides(
+        nodeId,
+        rawX,
+        rawY,
+        TABLE_WIDTH,
+        movingHeight,
+        nodeBoxes,
+        7
+      );
+
+      latestX = alignRes.snappedX;
+      latestY = alignRes.snappedY;
+
+      const vGuide = alignRes.guides.find((g) => g.orientation === 'vertical');
+      const hGuide = alignRes.guides.find((g) => g.orientation === 'horizontal');
+
+      const lineV = document.getElementById('guide-line-v');
+      if (lineV) {
+        if (vGuide) {
+          lineV.setAttribute('x1', String(vGuide.coordinate));
+          lineV.setAttribute('x2', String(vGuide.coordinate));
+          lineV.setAttribute('y1', String(vGuide.start));
+          lineV.setAttribute('y2', String(vGuide.end));
+          lineV.style.display = 'block';
+        } else {
+          lineV.style.display = 'none';
         }
       }
-      if (!snappedX) {
-        const lineEl = document.getElementById('guide-line-v');
-        if (lineEl) lineEl.style.display = 'none';
-      }
 
-      for (const other of otherNodes) {
-        if (Math.abs(latestY - other.position.y) < 3) {
-          latestY = other.position.y;
-          snappedY = true;
-          const lineEl = document.getElementById('guide-line-h');
-          if (lineEl) {
-            lineEl.setAttribute('y1', String(latestY));
-            lineEl.setAttribute('y2', String(latestY));
-            lineEl.style.display = 'block';
-          }
-          break;
+      const lineH = document.getElementById('guide-line-h');
+      if (lineH) {
+        if (hGuide) {
+          lineH.setAttribute('y1', String(hGuide.coordinate));
+          lineH.setAttribute('y2', String(hGuide.coordinate));
+          lineH.setAttribute('x1', String(hGuide.start));
+          lineH.setAttribute('x2', String(hGuide.end));
+          lineH.style.display = 'block';
+        } else {
+          lineH.style.display = 'none';
         }
-      }
-      if (!snappedY) {
-        const lineEl = document.getElementById('guide-line-h');
-        if (lineEl) lineEl.style.display = 'none';
       }
 
       if (!rafActive) {
@@ -1675,7 +1798,7 @@ export default function CustomDiagramCanvas({
     document.addEventListener('pointerup', onUp);
   };
 
-  // ── Draw.io Segment Drag Handler (moves the entire horizontal or vertical segment) ──
+  // ── Draw.io Segment Drag Handler with Real-time Dashed Preview Line ──
   const handleSegmentMouseDown = (
     e: React.MouseEvent | React.PointerEvent,
     edge: Edge,
@@ -1695,6 +1818,23 @@ export default function CustomDiagramCanvas({
     let latestPts = initialPts;
     let rafActive = false;
 
+    // Show dashed preview line and dim original edge
+    const previewEl = document.getElementById('edge-drag-preview') as SVGPathElement | null;
+    const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
+    const pathDoubleEl = document.getElementById(`edge-path-double-bg-${edge.id}`) as SVGPathElement | null;
+    const initialD = buildDrawioRoundedPath(initialPts, 10, true);
+
+    if (pathEl) pathEl.style.opacity = '0.35';
+    if (pathDoubleEl) pathDoubleEl.style.opacity = '0.35';
+
+    if (previewEl) {
+      previewEl.setAttribute('d', initialD);
+      previewEl.setAttribute('stroke', '#06b6d4');
+      previewEl.setAttribute('stroke-width', '2.5');
+      previewEl.setAttribute('stroke-dasharray', '6,4');
+      previewEl.style.display = 'block';
+    }
+
     const onMove = (ev: PointerEvent) => {
       const dx = (ev.clientX - startClientX) / zoomRef.current;
       const dy = (ev.clientY - startClientY) / zoomRef.current;
@@ -1708,8 +1848,16 @@ export default function CustomDiagramCanvas({
         requestAnimationFrame(() => {
           rafActive = false;
           const d = buildDrawioRoundedPath(latestPts, 10, true);
-          const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
-          if (pathEl) pathEl.setAttribute('d', d);
+          if (previewEl) previewEl.setAttribute('d', d);
+
+          // Real-time track dragged handle position
+          const currentSegs = getDrawioSegments(latestPts);
+          const currentMid = currentSegs[segIndex]?.mid;
+          const handleEl = document.getElementById(`seg-handle-${edge.id}-${segIndex}`);
+          if (handleEl && currentMid) {
+            handleEl.style.left = `${currentMid.x}px`;
+            handleEl.style.top = `${currentMid.y}px`;
+          }
         });
       }
     };
@@ -1717,6 +1865,14 @@ export default function CustomDiagramCanvas({
     const onUp = () => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
+
+      // Hide preview line and restore original edge opacity
+      if (previewEl) {
+        previewEl.style.display = 'none';
+        previewEl.removeAttribute('d');
+      }
+      if (pathEl) pathEl.style.opacity = '1';
+      if (pathDoubleEl) pathDoubleEl.style.opacity = '1';
 
       const simplified = simplifyDrawioPoints(latestPts);
       const intermediatePts = simplified.slice(1, -1);
@@ -1745,89 +1901,11 @@ export default function CustomDiagramCanvas({
     document.addEventListener('pointerup', onUp);
   };
 
-  // ── Draw.io Corner Bend Drag Handler (moves a specific corner in 2D) ──
-  const handleCornerMouseDown = (
-    e: React.MouseEvent | React.PointerEvent,
-    edge: Edge,
-    cornerIdx: number,
-    initialPts: Point[]
-  ) => {
-    e.stopPropagation();
-    e.preventDefault();
-    pushToHistory();
-
-    const startClientX = (e as any).clientX;
-    const startClientY = (e as any).clientY;
-    const ptIndex = cornerIdx + 1;
-    const targetPt = initialPts[ptIndex];
-    if (!targetPt) return;
-
-    let latestPts = initialPts.map((p) => ({ ...p }));
-    let rafActive = false;
-
-    const onMove = (ev: PointerEvent) => {
-      const dx = (ev.clientX - startClientX) / zoomRef.current;
-      const dy = (ev.clientY - startClientY) / zoomRef.current;
-      const newX = Math.round((targetPt.x + dx) / 5) * 5;
-      const newY = Math.round((targetPt.y + dy) / 5) * 5;
-
-      latestPts[ptIndex] = { x: newX, y: newY };
-
-      if (!rafActive) {
-        rafActive = true;
-        requestAnimationFrame(() => {
-          rafActive = false;
-          const d = buildDrawioRoundedPath(latestPts, 10, true);
-          const pathEl = document.getElementById(`edge-path-${edge.id}`) as SVGPathElement | null;
-          if (pathEl) pathEl.setAttribute('d', d);
-        });
-      }
-    };
-
-    const onUp = () => {
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-
-      const simplified = simplifyDrawioPoints(latestPts);
-      const intermediatePts = simplified.slice(1, -1);
-      const newWaypoints: Waypoint[] = intermediatePts.map((p, idx) => ({
-        id: `wp_${Date.now()}_${idx}`,
-        x: p.x,
-        y: p.y,
-      }));
-
-      setEdges((eds) =>
-        eds.map((ed) =>
-          ed.id !== edge.id
-            ? ed
-            : {
-                ...ed,
-                data: {
-                  ...(ed.data || {}),
-                  waypoints: newWaypoints,
-                },
-              }
-        )
-      );
-    };
-
-    document.addEventListener('pointermove', onMove);
-    document.addEventListener('pointerup', onUp);
-  };
-
-  // Add Waypoint on Edge Double Click
+  // Edge Double Click -> Select Edge and open toolbar
   const handleEdgeDoubleClick = (e: React.MouseEvent, edge: Edge) => {
     e.stopPropagation();
-    const coords = canvasCoords(e.clientX, e.clientY);
-    pushToHistory();
-    const newWp: Waypoint = { id: `wp_${Date.now()}`, x: coords.x, y: coords.y };
-    setEdges((eds) =>
-      eds.map((ed) => {
-        if (ed.id !== edge.id) return ed;
-        const oldWps = (ed.data as any)?.waypoints || [];
-        return { ...ed, data: { ...(ed.data || {}), waypoints: [...oldWps, newWp] } };
-      })
-    );
+    setSelectedEdge(edge as any);
+    setShowEdgeToolbar(true);
   };
 
   // =========================================================
@@ -2232,14 +2310,15 @@ export default function CustomDiagramCanvas({
             })}
           </defs>
 
-          {/* Edge drag preview path */}
+          {/* Edge drag preview path (Draw.io style dashed preview overlay) */}
           <path
             id="edge-drag-preview"
             fill="none"
-            stroke="#818cf8"
+            stroke="#06b6d4"
             strokeWidth="2.5"
-            strokeDasharray="5,5"
-            style={{ display: 'none', pointerEvents: 'none', zIndex: 18 }}
+            strokeDasharray="6,4"
+            className="edge-flow-active"
+            style={{ display: 'none', pointerEvents: 'none', zIndex: 28 }}
           />
 
           {/* Render All Edges */}
@@ -2267,11 +2346,32 @@ export default function CustomDiagramCanvas({
             // Set dynamic strokeColor, strokeWidth, and borderRadius
             const strokeColor = edgeData.strokeColor || (isSelected ? '#818cf8' : '#64748b');
             const strokeWidthVal = edgeData.strokeWidth !== undefined ? edgeData.strokeWidth : 2.5;
-            const borderRadiusVal = edgeData.borderRadius !== undefined ? edgeData.borderRadius : 12;
+            const borderRadiusVal = edgeData.borderRadius !== undefined ? edgeData.borderRadius : 10;
             const lineStyle = edgeData.lineStyle || 'solid';
-            const routing = edgeData.routing || 'bezier';
+            const routing = edgeData.routing || 'smoothstep';
 
-            const pathString = calculatePathString(routing, startCoords, endCoords, isSourceLeft, isTargetLeft, wps, borderRadiusVal);
+            const isSelfLoop = edge.source === edge.target;
+            const pairKey = [edge.source, edge.target].sort().join(':::');
+            const stat = edgePairStats.get(pairKey) || { total: 1, edges: [edge.id] };
+            const edgeIndex = Math.max(0, stat.edges.indexOf(edge.id));
+            const totalEdges = stat.total;
+            const sourceRect = nodeRects.get(edge.source);
+            const targetRect = nodeRects.get(edge.target);
+
+            const pathString = calculatePathString(
+              routing,
+              startCoords,
+              endCoords,
+              isSourceLeft,
+              isTargetLeft,
+              wps,
+              borderRadiusVal,
+              sourceRect,
+              targetRect,
+              isSelfLoop,
+              edgeIndex,
+              totalEdges
+            );
             const pts = [startCoords, ...wps, endCoords];
 
             const markerStart = edgeData.sourceMarker && edgeData.sourceMarker !== 'none'
@@ -2407,10 +2507,29 @@ export default function CustomDiagramCanvas({
             const startPt = { x: rawStart.x + (isSourceLeft ? -6 : 6), y: rawStart.y };
             const endPt   = { x: rawEnd.x   + (isTargetLeft ? -6 : 6), y: rawEnd.y };
 
+            const isSelfLoop = edge.source === edge.target;
+            const pairKey = [edge.source, edge.target].sort().join(':::');
+            const stat = edgePairStats.get(pairKey) || { total: 1, edges: [edge.id] };
+            const edgeIndex = Math.max(0, stat.edges.indexOf(edge.id));
+            const totalEdges = stat.total;
+            const sourceRect = nodeRects.get(edge.source);
+            const targetRect = nodeRects.get(edge.target);
+
             // Calculate the exact routed points from draw.io engine
-            const allPts = getDrawioEdgePoints(startPt, endPt, isSourceLeft, isTargetLeft, wps, routing);
+            const allPts = getDrawioEdgePoints(
+              startPt,
+              endPt,
+              isSourceLeft,
+              isTargetLeft,
+              wps,
+              routing,
+              sourceRect,
+              targetRect,
+              isSelfLoop,
+              edgeIndex,
+              totalEdges
+            );
             const segments = getDrawioSegments(allPts);
-            const cornerBends = allPts.slice(1, -1);
 
             return (
               <React.Fragment key={edge.id}>
@@ -2435,41 +2554,6 @@ export default function CustomDiagramCanvas({
                     className="bg-cyan-500 border border-white rounded shadow-md hover:bg-cyan-400 hover:scale-125 transition-all duration-100 flex items-center justify-center"
                     title={seg.isHorizontal ? 'ลากขยับท่อนแนวนอนขึ้น/ลง (Draw.io Style)' : 'ลากขยับท่อนแนวตั้งซ้าย/ขวา (Draw.io Style)'}
                   />
-                ))}
-
-                {/* ── Draw.io Corner Bend Handles (violet dots for 2D corner repositioning) ── */}
-                {cornerBends.map((corner, cornerIdx) => (
-                  <div
-                    key={`corner-handle-${edge.id}-${cornerIdx}`}
-                    id={`corner-handle-${edge.id}-${cornerIdx}`}
-                    style={{
-                      position: 'absolute',
-                      left: `${corner.x}px`,
-                      top: `${corner.y}px`,
-                      transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                      transformOrigin: 'center center',
-                      pointerEvents: 'all',
-                      width: '12px',
-                      height: '12px',
-                      zIndex: 35,
-                      cursor: 'move',
-                    }}
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                      handleCornerMouseDown(e, edge, cornerIdx, allPts);
-                    }}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      // Delete this corner
-                      const newPts = allPts.filter((_, idx) => idx !== cornerIdx + 1);
-                      const newWps = newPts.slice(1, -1).map((p, i) => ({ id: `wp_${Date.now()}_${i}`, x: p.x, y: p.y }));
-                      setEdges((eds) => eds.map((ed) => ed.id !== edge.id ? ed : { ...ed, data: { ...(ed.data || {}), waypoints: newWps } }));
-                    }}
-                    className="rounded-full bg-violet-500 border-2 border-white shadow-lg hover:bg-violet-400 hover:scale-125 transition-all duration-100 flex items-center justify-center"
-                    title="ลากขยับมุมหักอิสระ • ดับเบิลคลิกเพื่อลบมุมนี้"
-                  >
-                    <div className="w-1 h-1 rounded-full bg-white" />
-                  </div>
                 ))}
 
                 {/* ── Start Point Circle Handle (Reconnect source) ── */}

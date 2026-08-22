@@ -11,6 +11,12 @@ import {
 import { EdgeRelationData, Waypoint, RoutingType, LineStyle, RelationMarker } from '../types/db';
 import { Trash2, X, Settings } from 'lucide-react';
 
+import {
+  buildDrawioRoundedPath,
+  drawioEntityRelationRoute,
+  drawioOrthogonalRoute,
+} from '../utils/drawioEngine';
+
 const ROUTINGS: { value: RoutingType; label: string }[] = [
   { value: 'smoothstep', label: 'Smooth' },
   { value: 'step', label: 'Step' },
@@ -63,64 +69,44 @@ export default function CustomEdge(props: EdgeProps) {
     ];
   }, [sourceX, sourceY, waypoints, targetX, targetY]);
 
-  // ── Calculate SVG Path ──────────────────────────────────────
+  // ── Calculate SVG Path using Draw.io Engine ─────────────────
   const edgePath = useMemo(() => {
-    if (waypoints.length === 0) {
-      if (routing === 'straight') {
-        const [p] = getStraightPath({ sourceX, sourceY, targetX, targetY });
-        return p;
-      }
-      if (routing === 'bezier') {
-        const [p] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
-        return p;
-      }
-      const [p] = getSmoothStepPath({
-        sourceX,
-        sourceY,
-        targetX,
-        targetY,
-        sourcePosition,
-        targetPosition,
-        borderRadius: routing === 'smoothstep' ? 12 : 0,
-      });
-      return p;
-    }
+    const isSourceLeft = sourcePosition === 'left';
+    const isTargetLeft = targetPosition === 'left';
 
-    // Path with Waypoints
     if (routing === 'straight') {
-      let p = `M ${sourceX} ${sourceY}`;
-      for (let i = 0; i < waypoints.length; i++) {
-        p += ` L ${waypoints[i].x} ${waypoints[i].y}`;
-      }
-      p += ` L ${targetX} ${targetY}`;
+      const [p] = getStraightPath({ sourceX, sourceY, targetX, targetY });
+      return p;
+    }
+    if (routing === 'bezier') {
+      const [p] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
       return p;
     }
 
-    // Orthogonal step routing through all waypoints
-    let currentPath = `M ${sourceX} ${sourceY}`;
-    for (let i = 0; i < points.length - 1; i++) {
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const midX = p1.x + (p2.x - p1.x) / 2;
-
-      if (routing === 'smoothstep') {
-        const radius = Math.min(12, Math.abs(p2.x - p1.x) / 2, Math.abs(p2.y - p1.y) / 2);
-        if (radius > 2) {
-          currentPath += ` L ${midX - (p2.x > p1.x ? radius : -radius)} ${p1.y}`;
-          currentPath += ` Q ${midX} ${p1.y} ${midX} ${p1.y + (p2.y > p1.y ? radius : -radius)}`;
-          currentPath += ` L ${midX} ${p2.y - (p2.y > p1.y ? radius : -radius)}`;
-          currentPath += ` Q ${midX} ${p2.y} ${midX + (p2.x > p1.x ? radius : -radius)} ${p2.y}`;
-        } else {
-          currentPath += ` L ${midX} ${p1.y} L ${midX} ${p2.y}`;
-        }
-      } else {
-        // Sharp Step
-        currentPath += ` L ${midX} ${p1.y} L ${midX} ${p2.y}`;
-      }
+    if (waypoints.length === 0) {
+      const pts = drawioEntityRelationRoute(
+        { x: sourceX, y: sourceY },
+        { x: targetX, y: targetY },
+        isSourceLeft,
+        isTargetLeft,
+        undefined,
+        undefined,
+        0,
+        1,
+        28
+      );
+      return buildDrawioRoundedPath(pts, routing === 'smoothstep' ? 10 : 0, routing === 'smoothstep');
     }
-    currentPath += ` L ${targetX} ${targetY}`;
-    return currentPath;
-  }, [waypoints, routing, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, points]);
+
+    const orthoPts = drawioOrthogonalRoute(
+      { x: sourceX, y: sourceY },
+      { x: targetX, y: targetY },
+      waypoints,
+      isSourceLeft,
+      isTargetLeft
+    );
+    return buildDrawioRoundedPath(orthoPts, routing === 'smoothstep' ? 10 : 0, routing === 'smoothstep');
+  }, [waypoints, routing, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
 
   // Center coordinate for floating toolbar
   const centerCoord = useMemo(() => {

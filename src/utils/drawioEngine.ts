@@ -1,10 +1,11 @@
 /**
  * Draw.io (mxGraph) Edge Routing & Rendering Engine
- * Ported directly from jgraph/drawio:
- *  - mxEdgeStyle.EntityRelation (Database ER diagram routing)
- *  - mxEdgeStyle.SegmentConnector (Orthogonal waypoint routing)
- *  - mxShape.prototype.addPoints (Rounded polyline quadTo smoothing)
- *  - mxEdgeSegmentHandler (Interactive segment dragging)
+ * Self-contained TypeScript implementation of:
+ *  - mxEdgeStyle.EntityRelation (Database ER diagram routing with jetty & obstacle avoidance)
+ *  - mxEdgeStyle.Loop (Self-reference / same-table recursive relation routing)
+ *  - mxEdgeStyle.SegmentConnector & OrthConnector (Orthogonal waypoint routing)
+ *  - mxEdgeSegmentHandler (Interactive segment dragging with 90° preservation & auto-snapping)
+ *  - mxShape.prototype.addPoints (Smooth rounded polyline quadTo fillet curves)
  */
 
 export interface Point {
@@ -31,6 +32,7 @@ export interface SegmentInfo {
   p2: Point;
   isHorizontal: boolean;
   mid: Point;
+  length: number;
 }
 
 // =========================================================
@@ -114,25 +116,115 @@ export function buildDrawioRoundedPath(
 }
 
 // =========================================================
-// 2. Draw.io mxEdgeStyle.EntityRelation Router
+// 2. Draw.io mxEdgeStyle.Loop (Self-Reference Router)
 // =========================================================
 
 /**
- * Implements draw.io's EntityRelation edge router for database schema diagrams.
- * Calculates clean horizontal escape segments, handles table collision avoidance,
- * and routes orthogonal lines between columns.
+ * Implements draw.io's Loop edge style for self-referencing foreign keys (same table).
+ * Generates an elegant loop bracket on the side or routes around the table top/bottom without cutting across columns.
  */
-export function drawioEntityRelationRoute(
+export function drawioSelfLoopRoute(
   sourcePt: Point,
   targetPt: Point,
   isSourceLeft: boolean,
   isTargetLeft: boolean,
+  tableRect?: Rect,
+  edgeIndex: number = 0,
   segmentSize: number = 28
 ): Point[] {
   const x0 = sourcePt.x;
   const y0 = sourcePt.y;
   const xe = targetPt.x;
   const ye = targetPt.y;
+
+  const laneOffset = edgeIndex * 14;
+
+  // Case 1: Both ports on the Right side
+  if (!isSourceLeft && !isTargetLeft) {
+    const tableRight = tableRect ? tableRect.x + tableRect.width : Math.max(x0, xe);
+    const loopX = tableRight + segmentSize + laneOffset;
+    return [
+      { x: x0, y: y0 },
+      { x: loopX, y: y0 },
+      { x: loopX, y: ye },
+      { x: xe, y: ye },
+    ];
+  }
+
+  // Case 2: Both ports on the Left side
+  if (isSourceLeft && isTargetLeft) {
+    const tableLeft = tableRect ? tableRect.x : Math.min(x0, xe);
+    const loopX = tableLeft - segmentSize - laneOffset;
+    return [
+      { x: x0, y: y0 },
+      { x: loopX, y: y0 },
+      { x: loopX, y: ye },
+      { x: xe, y: ye },
+    ];
+  }
+
+  // Case 3: Opposite sides on same table (e.g. Source on Right, Target on Left)
+  // Must route around the top or bottom of the table to prevent cutting through rows
+  const tableTop = tableRect ? tableRect.y : Math.min(y0, ye) - 40;
+  const tableBottom = tableRect ? tableRect.y + tableRect.height : Math.max(y0, ye) + 40;
+  const tableLeft = tableRect ? tableRect.x : Math.min(x0, xe);
+  const tableRight = tableRect ? tableRect.x + tableRect.width : Math.max(x0, xe);
+
+  const routeTop = (y0 + ye) / 2 <= (tableTop + tableBottom) / 2;
+
+  const srcEscapeX = isSourceLeft ? tableLeft - segmentSize - laneOffset : tableRight + segmentSize + laneOffset;
+  const tgtEscapeX = isTargetLeft ? tableLeft - segmentSize - laneOffset : tableRight + segmentSize + laneOffset;
+
+  if (routeTop) {
+    const detourY = tableTop - segmentSize - laneOffset;
+    return [
+      { x: x0, y: y0 },
+      { x: srcEscapeX, y: y0 },
+      { x: srcEscapeX, y: detourY },
+      { x: tgtEscapeX, y: detourY },
+      { x: tgtEscapeX, y: ye },
+      { x: xe, y: ye },
+    ];
+  } else {
+    const detourY = tableBottom + segmentSize + laneOffset;
+    return [
+      { x: x0, y: y0 },
+      { x: srcEscapeX, y: y0 },
+      { x: srcEscapeX, y: detourY },
+      { x: tgtEscapeX, y: detourY },
+      { x: tgtEscapeX, y: ye },
+      { x: xe, y: ye },
+    ];
+  }
+}
+
+// =========================================================
+// 3. Draw.io mxEdgeStyle.EntityRelation & Obstacle Router
+// =========================================================
+
+/**
+ * Implements draw.io's EntityRelation edge router for database schema diagrams.
+ * Calculates clean horizontal escape segments, handles table collision avoidance,
+ * parallel lane distribution, and routes orthogonal lines between columns.
+ */
+export function drawioEntityRelationRoute(
+  sourcePt: Point,
+  targetPt: Point,
+  isSourceLeft: boolean,
+  isTargetLeft: boolean,
+  sourceRect?: Rect,
+  targetRect?: Rect,
+  edgeIndex: number = 0,
+  totalEdgesInPair: number = 1,
+  segmentSize: number = 28
+): Point[] {
+  const x0 = sourcePt.x;
+  const y0 = sourcePt.y;
+  const xe = targetPt.x;
+  const ye = targetPt.y;
+
+  // Multi-edge lane offset so parallel edges between the same tables don't stack directly
+  const laneOffset = totalEdgesInPair > 1 ? (edgeIndex - (totalEdgesInPair - 1) / 2) * 12 : 0;
 
   const dxSrc = isSourceLeft ? -segmentSize : segmentSize;
   const dxTgt = isTargetLeft ? -segmentSize : segmentSize;
@@ -145,38 +237,64 @@ export function drawioEntityRelationRoute(
   // Case 1: Both ports exit on the same side (both left or both right)
   if (isSourceLeft === isTargetLeft) {
     const x = isSourceLeft
-      ? Math.min(x0, xe) - segmentSize
-      : Math.max(x0, xe) + segmentSize;
+      ? Math.min(x0, xe) - segmentSize - Math.abs(laneOffset)
+      : Math.max(x0, xe) + segmentSize + Math.abs(laneOffset);
 
     result.push({ x, y: y0 });
     result.push({ x, y: ye });
   }
-  // Case 2: Ports on opposite sides facing each other
-  else if ((dep.x < arr.x) === isSourceLeft) {
-    const midY = y0 + (ye - y0) / 2;
-    result.push(dep);
-    result.push({ x: dep.x, y: midY });
-    result.push({ x: arr.x, y: midY });
-    result.push(arr);
-  }
-  // Case 3: Ports directly across each other with clear channel
-  else {
-    const midX = (dep.x + arr.x) / 2;
+  // Case 2: Ports on opposite sides facing each other with clear forward channel
+  // E.g. Source on Right (facing right) and Target is to the right (facing left) -> clean S-step
+  else if (!isSourceLeft && isTargetLeft && dep.x < arr.x) {
+    const midX = (dep.x + arr.x) / 2 + laneOffset;
     result.push({ x: midX, y: y0 });
     result.push({ x: midX, y: ye });
   }
+  // Source on Left (facing left) and Target is to the left (facing right) -> clean S-step
+  else if (isSourceLeft && !isTargetLeft && dep.x > arr.x) {
+    const midX = (dep.x + arr.x) / 2 + laneOffset;
+    result.push({ x: midX, y: y0 });
+    result.push({ x: midX, y: ye });
+  }
+  // Case 3: Reversed Orientation or Overlapping (Source and Target facing away from each other)
+  // E.g. Source is on Right, but Target table is located to the LEFT of Source table.
+  // Must detour around the bounding boxes of the tables to avoid cutting across tables.
+  else {
+    const sTop = sourceRect ? sourceRect.y : y0 - 30;
+    const sBottom = sourceRect ? sourceRect.y + sourceRect.height : y0 + 30;
+    const tTop = targetRect ? targetRect.y : ye - 30;
+    const tBottom = targetRect ? targetRect.y + targetRect.height : ye + 30;
+
+    // Check whether top detour or bottom detour is shorter
+    const topClearance = Math.min(sTop, tTop) - segmentSize - Math.abs(laneOffset);
+    const bottomClearance = Math.max(sBottom, tBottom) + segmentSize + Math.abs(laneOffset);
+
+    const distTop = Math.abs(y0 - topClearance) + Math.abs(ye - topClearance);
+    const distBottom = Math.abs(y0 - bottomClearance) + Math.abs(ye - bottomClearance);
+
+    const detourY = distTop <= distBottom ? topClearance : bottomClearance;
+
+    result.push(dep);
+    result.push({ x: dep.x, y: detourY });
+    result.push({ x: arr.x, y: detourY });
+    result.push(arr);
+  }
 
   result.push({ x: xe, y: ye });
-  return result;
+  return simplifyDrawioPoints(result);
 }
 
 // =========================================================
-// 3. Draw.io mxEdgeStyle.SegmentConnector (Orthogonal Waypoint Router)
+// 4. Draw.io mxEdgeStyle.SegmentConnector (Orthogonal Waypoint Router)
 // =========================================================
 
 /**
  * Routes orthogonally through a list of user waypoints: [start, ...waypoints, end].
  * Ensures all intermediate segments are strictly orthogonal (horizontal / vertical).
+ */
+/**
+ * Routes orthogonally through a list of user waypoints: [start, ...waypoints, end].
+ * Ensures all intermediate segments are strictly orthogonal (horizontal / vertical) with 0 diagonals.
  */
 export function drawioOrthogonalRoute(
   startPt: Point,
@@ -184,10 +302,24 @@ export function drawioOrthogonalRoute(
   waypoints: Waypoint[] = [],
   isSourceLeft: boolean = false,
   isTargetLeft: boolean = true,
+  sourceRect?: Rect,
+  targetRect?: Rect,
+  edgeIndex: number = 0,
+  totalEdges: number = 1,
   segmentSize: number = 24
 ): Point[] {
   if (!waypoints || waypoints.length === 0) {
-    return drawioEntityRelationRoute(startPt, endPt, isSourceLeft, isTargetLeft, segmentSize);
+    return drawioEntityRelationRoute(
+      startPt,
+      endPt,
+      isSourceLeft,
+      isTargetLeft,
+      sourceRect,
+      targetRect,
+      edgeIndex,
+      totalEdges,
+      segmentSize
+    );
   }
 
   const rawPts: Point[] = [startPt, ...waypoints.map((w) => ({ x: w.x, y: w.y })), endPt];
@@ -197,24 +329,29 @@ export function drawioOrthogonalRoute(
     const p1 = orthoPts[orthoPts.length - 1];
     const p2 = rawPts[i + 1];
 
-    if (Math.abs(p1.x - p2.x) < 1 || Math.abs(p1.y - p2.y) < 1) {
+    const dx = Math.abs(p1.x - p2.x);
+    const dy = Math.abs(p1.y - p2.y);
+
+    if (dx < 1 || dy < 1) {
       orthoPts.push(p2);
     } else {
-      // Connect orthogonally with an elbow corner
+      // Connect orthogonally with an elbow corner (horizontal first for ERD ports)
       if (i === 0) {
         orthoPts.push({ x: p2.x, y: p1.y });
-      } else {
+      } else if (i === rawPts.length - 2) {
         orthoPts.push({ x: p1.x, y: p2.y });
+      } else {
+        orthoPts.push({ x: p2.x, y: p1.y });
       }
       orthoPts.push(p2);
     }
   }
 
-  return orthoPts;
+  return simplifyDrawioPoints(orthoPts);
 }
 
 /**
- * Returns the full array of routed points for an edge
+ * Returns the full array of routed points for an edge (guaranteed strictly 90° orthogonal)
  */
 export function getDrawioEdgePoints(
   sourcePt: Point,
@@ -222,22 +359,52 @@ export function getDrawioEdgePoints(
   isSourceLeft: boolean,
   isTargetLeft: boolean,
   waypoints: Waypoint[] = [],
-  routing: string = 'smoothstep'
+  routing: string = 'smoothstep',
+  sourceRect?: Rect,
+  targetRect?: Rect,
+  isSelfLoop: boolean = false,
+  edgeIndex: number = 0,
+  totalEdges: number = 1
 ): Point[] {
   if (routing === 'straight') {
     return [sourcePt, ...waypoints.map((w) => ({ x: w.x, y: w.y })), targetPt];
   }
-  if (!waypoints || waypoints.length === 0) {
-    return drawioEntityRelationRoute(sourcePt, targetPt, isSourceLeft, isTargetLeft, 28);
+
+  if (isSelfLoop && (!waypoints || waypoints.length === 0)) {
+    return drawioSelfLoopRoute(sourcePt, targetPt, isSourceLeft, isTargetLeft, sourceRect, edgeIndex, 30);
   }
 
-  // Waypoints contain the user-modified orthogonal vertices
-  const rawPts: Point[] = [sourcePt, ...waypoints.map((w) => ({ x: w.x, y: w.y })), targetPt];
-  return simplifyDrawioPoints(rawPts);
+  if (!waypoints || waypoints.length === 0) {
+    return drawioEntityRelationRoute(
+      sourcePt,
+      targetPt,
+      isSourceLeft,
+      isTargetLeft,
+      sourceRect,
+      targetRect,
+      edgeIndex,
+      totalEdges,
+      28
+    );
+  }
+
+  // Waypoints contain user-modified orthogonal vertices
+  return drawioOrthogonalRoute(
+    sourcePt,
+    targetPt,
+    waypoints,
+    isSourceLeft,
+    isTargetLeft,
+    sourceRect,
+    targetRect,
+    edgeIndex,
+    totalEdges,
+    28
+  );
 }
 
 // =========================================================
-// 4. Draw.io Segment Extraction & Dragging Calculations
+// 5. Draw.io Segment Extraction & Dragging Calculations
 // =========================================================
 
 /**
@@ -251,12 +418,14 @@ export function getDrawioSegments(pts: Point[]): SegmentInfo[] {
     const p1 = pts[i];
     const p2 = pts[i + 1];
     const isHorizontal = Math.abs(p1.y - p2.y) <= Math.abs(p1.x - p2.x);
+    const length = Math.hypot(p2.x - p1.x, p2.y - p1.y);
     segs.push({
       index: i,
       p1,
       p2,
       isHorizontal,
       mid: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
+      length,
     });
   }
 
@@ -277,6 +446,7 @@ export function snapCoordinate(val: number, targets: number[], tol: number = 8):
 
 /**
  * Adjusts points when dragging a segment (Draw.io mxEdgeSegmentHandler algorithm)
+ * Strictly preserves 90° orthogonality and keeps endpoints anchored to table ports.
  */
 export function dragDrawioSegment(
   pts: Point[],
@@ -291,53 +461,81 @@ export function dragDrawioSegment(
   const p2 = result[segIdx + 1];
   const isHorizontal = Math.abs(p1.y - p2.y) <= Math.abs(p1.x - p2.x);
 
+  const startPt = { ...pts[0] };
+  const endPt = { ...pts[pts.length - 1] };
+
   if (isHorizontal) {
-    // Snap to other Y coordinates in the line to easily merge segments in same plane
     const otherYs = pts.filter((_, idx) => idx !== segIdx && idx !== segIdx + 1).map((p) => p.y);
     const targetY = snapCoordinate(newY, otherYs, 8);
 
+    if (pts.length === 2) {
+      const midX1 = p1.x + (p2.x - p1.x) * 0.33;
+      const midX2 = p1.x + (p2.x - p1.x) * 0.67;
+      return simplifyDrawioPoints([
+        p1,
+        { x: midX1, y: p1.y },
+        { x: midX1, y: targetY },
+        { x: midX2, y: targetY },
+        { x: midX2, y: p2.y },
+        p2,
+      ]);
+    }
+
     if (segIdx === 0) {
-      // First segment: insert new corner
-      const midX = (p1.x + p2.x) / 2;
+      const midX = p1.x + (p2.x - p1.x) / 2;
       result.splice(1, 0, { x: midX, y: p1.y }, { x: midX, y: targetY });
       result[3].y = targetY;
     } else if (segIdx === result.length - 2) {
-      // Last segment
-      const midX = (p1.x + p2.x) / 2;
+      const midX = p1.x + (p2.x - p1.x) / 2;
       result[segIdx].y = targetY;
       result.splice(segIdx + 1, 0, { x: midX, y: targetY }, { x: midX, y: p2.y });
     } else {
-      // Middle horizontal segment: adjust both connected vertices in Y
       result[segIdx].y = targetY;
       result[segIdx + 1].y = targetY;
     }
   } else {
-    // Snap to other X coordinates in the line to easily merge segments in same plane
+    // Vertical segment
     const otherXs = pts.filter((_, idx) => idx !== segIdx && idx !== segIdx + 1).map((p) => p.x);
     const targetX = snapCoordinate(newX, otherXs, 8);
 
+    if (pts.length === 2) {
+      const midY1 = p1.y + (p2.y - p1.y) * 0.33;
+      const midY2 = p1.y + (p2.y - p1.y) * 0.67;
+      return simplifyDrawioPoints([
+        p1,
+        { x: p1.x, y: midY1 },
+        { x: targetX, y: midY1 },
+        { x: targetX, y: midY2 },
+        { x: p2.x, y: midY2 },
+        p2,
+      ]);
+    }
+
     if (segIdx === 0) {
-      const midY = (p1.y + p2.y) / 2;
+      const midY = p1.y + (p2.y - p1.y) / 2;
       result.splice(1, 0, { x: p1.x, y: midY }, { x: targetX, y: midY });
       result[3].x = targetX;
     } else if (segIdx === result.length - 2) {
-      const midY = (p1.y + p2.y) / 2;
+      const midY = p1.y + (p2.y - p1.y) / 2;
       result[segIdx].x = targetX;
       result.splice(segIdx + 1, 0, { x: targetX, y: midY }, { x: p2.x, y: midY });
     } else {
-      // Middle vertical segment: adjust both connected vertices in X
       result[segIdx].x = targetX;
       result[segIdx + 1].x = targetX;
     }
   }
+
+  // Ensure terminal connection points remain anchored at table ports
+  result[0] = startPt;
+  result[result.length - 1] = endPt;
 
   return simplifyDrawioPoints(result);
 }
 
 /**
  * Simplifies a polyline point array by:
- * 1. Removing duplicate/near-duplicate consecutive points (< 3px)
- * 2. Merging collinear points (horizontal or vertical within 3px)
+ * 1. Removing duplicate/near-duplicate consecutive points (< 2px)
+ * 2. Merging collinear points (horizontal or vertical within 2px)
  * 3. Collapsing zero-length or inverted U-turns/hairpins (backtracking spurs)
  */
 export function simplifyDrawioPoints(pts: Point[]): Point[] {
@@ -351,12 +549,12 @@ export function simplifyDrawioPoints(pts: Point[]): Point[] {
     changed = false;
     iterations++;
 
-    // Step 1: Remove duplicate adjacent points (< 3px)
+    // Step 1: Remove duplicate adjacent points (< 2px)
     const noDups: Point[] = [current[0]];
     for (let i = 1; i < current.length; i++) {
       const prev = noDups[noDups.length - 1];
       const curr = current[i];
-      if (i === current.length - 1 || Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 3) {
+      if (i === current.length - 1 || Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 2) {
         noDups.push(curr);
       } else {
         changed = true;
@@ -372,8 +570,8 @@ export function simplifyDrawioPoints(pts: Point[]): Point[] {
       const pt1 = current[i];
       const pt2 = current[i + 1];
 
-      const isStraightX = Math.abs(pt0.x - pt1.x) <= 3 && Math.abs(pt1.x - pt2.x) <= 3;
-      const isStraightY = Math.abs(pt0.y - pt1.y) <= 3 && Math.abs(pt1.y - pt2.y) <= 3;
+      const isStraightX = Math.abs(pt0.x - pt1.x) <= 2 && Math.abs(pt1.x - pt2.x) <= 2;
+      const isStraightY = Math.abs(pt0.y - pt1.y) <= 2 && Math.abs(pt1.y - pt2.y) <= 2;
 
       if (!isStraightX && !isStraightY) {
         noCollinear.push(pt1);
@@ -397,7 +595,7 @@ export function simplifyDrawioPoints(pts: Point[]): Point[] {
         const p3 = current[i + 3];
 
         // Vertical hairpin: p0-p1 is vertical, p1-p2 is tiny horizontal, p2-p3 is vertical
-        if (Math.abs(p0.x - p1.x) <= 4 && Math.abs(p1.x - p2.x) <= 6 && Math.abs(p2.x - p3.x) <= 4) {
+        if (Math.abs(p0.x - p1.x) <= 3 && Math.abs(p1.x - p2.x) <= 5 && Math.abs(p2.x - p3.x) <= 3) {
           noHairpins.push(p0);
           i += 3;
           changed = true;
@@ -405,7 +603,7 @@ export function simplifyDrawioPoints(pts: Point[]): Point[] {
         }
 
         // Horizontal hairpin: p0-p1 is horizontal, p1-p2 is tiny vertical, p2-p3 is horizontal
-        if (Math.abs(p0.y - p1.y) <= 4 && Math.abs(p1.y - p2.y) <= 6 && Math.abs(p2.y - p3.y) <= 4) {
+        if (Math.abs(p0.y - p1.y) <= 3 && Math.abs(p1.y - p2.y) <= 5 && Math.abs(p2.y - p3.y) <= 3) {
           noHairpins.push(p0);
           i += 3;
           changed = true;
@@ -413,14 +611,14 @@ export function simplifyDrawioPoints(pts: Point[]): Point[] {
         }
       }
 
-      // 3-point reverse overshoot / dead-end spur (p0 -> p1 -> p2 where p1 overshoots past both p0 and p2 on same line)
+      // 3-point reverse overshoot / dead-end spur
       if (i + 2 < current.length) {
         const p0 = current[i];
         const p1 = current[i + 1];
         const p2 = current[i + 2];
 
         // Vertical overshoot spur
-        if (Math.abs(p0.x - p1.x) <= 3 && Math.abs(p1.x - p2.x) <= 3) {
+        if (Math.abs(p0.x - p1.x) <= 2 && Math.abs(p1.x - p2.x) <= 2) {
           const minP = Math.min(p0.y, p2.y);
           const maxP = Math.max(p0.y, p2.y);
           if (p1.y < minP || p1.y > maxP) {
@@ -432,7 +630,7 @@ export function simplifyDrawioPoints(pts: Point[]): Point[] {
         }
 
         // Horizontal overshoot spur
-        if (Math.abs(p0.y - p1.y) <= 3 && Math.abs(p1.y - p2.y) <= 3) {
+        if (Math.abs(p0.y - p1.y) <= 2 && Math.abs(p1.y - p2.y) <= 2) {
           const minP = Math.min(p0.x, p2.x);
           const maxP = Math.max(p0.x, p2.x);
           if (p1.x < minP || p1.x > maxP) {

@@ -38,9 +38,10 @@ const MARKERS: { value: RelationMarker; label: string; svg: React.ReactNode }[] 
 ];
 
 const ROUTINGS: { value: RoutingType; label: string; svg: React.ReactNode }[] = [
-  { value: 'straight', label: 'Straight', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><line x1="2" y1="18" x2="22" y2="2" /></svg> },
-  { value: 'step', label: 'Step', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 12 18 L 12 2 L 22 2" /></svg> },
   { value: 'smoothstep', label: 'Smooth', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 7 18 Q 12 18 12 12 L 12 8 Q 12 2 17 2 L 22 2" /></svg> },
+  { value: 'step', label: 'Step', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 L 12 18 L 12 2 L 22 2" /></svg> },
+  { value: 'bezier', label: 'Bezier', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M 2 18 C 12 18 12 2 22 2" /></svg> },
+  { value: 'straight', label: 'Straight', svg: <svg className="w-6 h-5" viewBox="0 0 24 20" fill="none" stroke="currentColor" strokeWidth="2"><line x1="2" y1="18" x2="22" y2="2" /></svg> },
 ];
 
 export default function RelationPanel({ selectedEdge, nodes, setEdges }: RelationPanelProps) {
