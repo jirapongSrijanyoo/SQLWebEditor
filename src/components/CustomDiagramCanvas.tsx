@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import { generateTableSQL } from '../utils/sqlGenerator';
 import { useToast } from './Toast';
+import {
+  buildDrawioRoundedPath,
+  drawioEntityRelationRoute,
+  drawioOrthogonalRoute,
+} from '../utils/drawioEngine';
 
 interface CustomDiagramCanvasProps {
   nodes: Node[];
@@ -510,50 +515,37 @@ function buildRoundedPath(pts: { x: number; y: number }[], borderRadius: number 
   return path;
 }
 
-/** 3. SmoothStep (Rounded 90° Orthogonal) */
+/** 3. SmoothStep (Draw.io mxGraph EntityRelation & Rounded Orthogonal) */
 function buildSmoothStepPath(
   sCoords: { x: number; y: number },
   tCoords: { x: number; y: number },
   isSourceLeft: boolean,
   isTargetLeft: boolean,
   wps: Waypoint[] = [],
-  borderRadius: number = 12
+  borderRadius: number = 10
 ): string {
-  if (wps.length === 0) {
-    const sX = sCoords.x + (isSourceLeft ? -30 : 30);
-    const tX = tCoords.x + (isTargetLeft ? -30 : 30);
-    const midY = (sCoords.y + tCoords.y) / 2;
-    return buildRoundedPath([
-      sCoords,
-      { x: sX, y: sCoords.y },
-      { x: sX, y: midY },
-      { x: tX, y: midY },
-      { x: tX, y: tCoords.y },
-      tCoords
-    ], borderRadius);
+  if (!wps || wps.length === 0) {
+    const pts = drawioEntityRelationRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, 28);
+    return buildDrawioRoundedPath(pts, borderRadius, true);
   }
-
-  // When waypoints are defined by the user, route directly through each point with smooth rounded corners
-  const pts = [sCoords, ...wps, tCoords];
-  return buildRoundedPath(pts, borderRadius);
+  const pts = drawioOrthogonalRoute(sCoords, tCoords, wps, isSourceLeft, isTargetLeft, 24);
+  return buildDrawioRoundedPath(pts, borderRadius, true);
 }
 
-/** 4. Step (Sharp 90° Orthogonal) */
+/** 4. Step (Draw.io mxGraph Sharp 90° Orthogonal) */
 function buildStepPath(
   sCoords: { x: number; y: number },
   tCoords: { x: number; y: number },
+  isSourceLeft: boolean = false,
+  isTargetLeft: boolean = true,
   wps: Waypoint[] = []
 ): string {
-  if (wps.length === 0) {
-    const midX = (sCoords.x + tCoords.x) / 2;
-    return `M ${sCoords.x} ${sCoords.y} L ${midX} ${sCoords.y} L ${midX} ${tCoords.y} L ${tCoords.x} ${tCoords.y}`;
+  if (!wps || wps.length === 0) {
+    const pts = drawioEntityRelationRoute(sCoords, tCoords, isSourceLeft, isTargetLeft, 28);
+    return buildDrawioRoundedPath(pts, 0, false);
   }
-  const pts = [sCoords, ...wps, tCoords];
-  let path = `M ${pts[0].x} ${pts[0].y}`;
-  for (let i = 1; i < pts.length; i++) {
-    path += ` L ${pts[i].x} ${pts[i].y}`;
-  }
-  return path;
+  const pts = drawioOrthogonalRoute(sCoords, tCoords, wps, isSourceLeft, isTargetLeft, 24);
+  return buildDrawioRoundedPath(pts, 0, false);
 }
 
 /** Helper to draw a semi-circular loop bridge for step-loop routing */
@@ -670,7 +662,7 @@ function calculatePathString(
     case 'bezier':
       return buildBezierPath(sCoords, tCoords, isSourceLeft, isTargetLeft, wps);
     case 'step':
-      return buildStepPath(sCoords, tCoords, wps);
+      return buildStepPath(sCoords, tCoords, isSourceLeft, isTargetLeft, wps);
     case 'step-loop':
       return buildStepLoopPath(sCoords, tCoords, wps);
     case 'zigzag':
