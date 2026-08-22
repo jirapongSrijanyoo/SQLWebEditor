@@ -679,10 +679,6 @@ interface ConnectingState {
   startY: number;
   currentX: number;
   currentY: number;
-  waypoints: Waypoint[];
-  targetNodeId?: string;
-  targetColumnId?: string;
-  targetIsLeft?: boolean;
   // Reconnect mode: dragging an existing edge endpoint to a new column
   reconnectingEdgeId?: string;
   reconnectingSide?: 'source' | 'target';
@@ -987,10 +983,10 @@ export default function CustomDiagramCanvas({
     return () => canvas.removeEventListener('wheel', handleWheel);
   }, [zoomAtPoint]);
 
-  // Keyboard shortcuts (Escape, Backspace for wire waypoints, Spacebar for pan)
+  // Keyboard shortcuts (Escape, Spacebar for pan)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Escape: Cancel wire placement or deselect
+      // Escape: Cancel connection mode or deselect
       if (e.key === 'Escape') {
         if (connectingRef.current) {
           clearPreviewPath();
@@ -1000,24 +996,6 @@ export default function CustomDiagramCanvas({
           setActiveEdgeToolbarTab(null);
         }
         return;
-      }
-
-      // Backspace / Delete: Undo last placed wire point in Tinkercad wiring mode
-      if (e.key === 'Backspace' || e.key === 'Delete') {
-        const tag = (document.activeElement as HTMLElement)?.tagName;
-        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-
-        if (connectingRef.current && connectingRef.current.waypoints && connectingRef.current.waypoints.length > 0) {
-          e.preventDefault();
-          const updatedWps = connectingRef.current.waypoints.slice(0, -1);
-          const updatedMode: ConnectingState = {
-            ...connectingRef.current,
-            waypoints: updatedWps,
-          };
-          connectingRef.current = updatedMode;
-          setConnecting(updatedMode);
-          return;
-        }
       }
 
       if (e.code === 'Space') {
@@ -1098,32 +1076,17 @@ export default function CustomDiagramCanvas({
 
   const handleContextMenu = (e: React.MouseEvent) => e.preventDefault();
 
-  // Canvas Click (Deselect OR Anchor Tinkercad Wire Waypoint)
+  // Canvas Click (Deselect OR Cancel Connection)
   const handleCanvasClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
     const isControl = target.closest('button') || target.closest('input') || target.closest('select') || target.closest('.nodrag');
     if (isControl) return;
 
-    // ── Tinkercad Wire Placement Mode: click on canvas to anchor intermediate bend points ──
     if (connectingRef.current) {
-      // If clicking on a handle, handleHandleMouseDown handles connection completion
-      const handleEl = target.closest('[data-handle-id]');
-      if (handleEl) return;
-
-      const coords = canvasCoords(e.clientX, e.clientY);
-      const newWp: Waypoint = {
-        id: `wp_wire_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-        x: Math.round(coords.x / 5) * 5,
-        y: Math.round(coords.y / 5) * 5,
-      };
-
-      const updatedWps = [...(connectingRef.current.waypoints || []), newWp];
-      const updatedMode: ConnectingState = {
-        ...connectingRef.current,
-        waypoints: updatedWps,
-      };
-      connectingRef.current = updatedMode;
-      setConnecting(updatedMode);
+      const handleOrRow = target.closest('[data-handle-id]') || target.closest('[data-column-row]');
+      if (handleOrRow) return;
+      clearPreviewPath();
+      setConnecting(null);
       return;
     }
 
@@ -1139,7 +1102,7 @@ export default function CustomDiagramCanvas({
   };
 
   // =========================================================
-  // Connection Wiring System (Tinkercad-Style Interactive Routing)
+  // Connection Wiring System (Drag-and-Drop & Click-to-Connect)
   // =========================================================
   const updatePreviewPath = useCallback((sx: number, sy: number, ex: number, ey: number, isSrcLeft: boolean, isTgtLeft: boolean, wps: Waypoint[] = []) => {
     const preview = connectingPreviewRef.current;
@@ -1170,7 +1133,7 @@ export default function CustomDiagramCanvas({
     // If already in connecting mode:
     if (connectingRef.current) {
       const mode = connectingRef.current;
-      // If clicking another handle, complete connection!
+      // If clicking another column or handle, complete connection!
       if (mode.sourceNodeId !== nodeId || mode.sourceColumnId !== columnId) {
         completeConnection(
           mode.sourceNodeId,
@@ -1178,8 +1141,7 @@ export default function CustomDiagramCanvas({
           mode.isLeft,
           nodeId,
           columnId,
-          isLeft,
-          mode.waypoints || []
+          isLeft
         );
       }
       clearPreviewPath();
@@ -1187,7 +1149,9 @@ export default function CustomDiagramCanvas({
       return;
     }
 
-    // Start Tinkercad-Style Wire Routing Mode!
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+
     const initState: ConnectingState = {
       sourceNodeId: nodeId,
       sourceColumnId: columnId,
@@ -1196,13 +1160,93 @@ export default function CustomDiagramCanvas({
       startY: startCoords.y,
       currentX: startCoords.x,
       currentY: startCoords.y,
-      waypoints: [],
     };
     connectingRef.current = initState;
     setConnecting(initState);
+
+    let currentHoverTarget: { nodeId: string; columnId: string; isLeft: boolean } | null = null;
+    let lastHoverDot: HTMLElement | null = null;
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const mode = connectingRef.current;
+      if (!mode) return;
+      const coords = canvasCoords(ev.clientX, ev.clientY);
+
+      const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
+      const handleEl = elUnder?.closest('[data-handle-id]') as HTMLElement | null;
+      const rowEl = elUnder?.closest('[data-column-row]') as HTMLElement | null;
+
+      let targetNodeId: string | null = null;
+      let targetColId: string | null = null;
+      let targetIsLeft: boolean = false;
+      let targetDotEl: HTMLElement | null = null;
+
+      if (handleEl) {
+        targetNodeId = handleEl.dataset.nodeId || null;
+        targetColId = handleEl.dataset.columnId || null;
+        targetIsLeft = handleEl.dataset.side === 'left';
+        targetDotEl = handleEl.querySelector('.handle-dot');
+      } else if (rowEl) {
+        targetNodeId = rowEl.dataset.nodeId || null;
+        targetColId = rowEl.dataset.columnId || null;
+        const rect = rowEl.getBoundingClientRect();
+        targetIsLeft = ev.clientX < rect.left + rect.width / 2;
+        const sideHandle = rowEl.querySelector(`[data-side="${targetIsLeft ? 'left' : 'right'}"]`) as HTMLElement | null;
+        targetDotEl = sideHandle?.querySelector('.handle-dot') || null;
+      }
+
+      if (targetNodeId && targetColId && (targetNodeId !== mode.sourceNodeId || targetColId !== mode.sourceColumnId)) {
+        if (lastHoverDot && lastHoverDot !== targetDotEl) {
+          lastHoverDot.classList.remove('handle-magnetic-target');
+        }
+        if (targetDotEl) {
+          targetDotEl.classList.add('handle-magnetic-target');
+          lastHoverDot = targetDotEl;
+        }
+
+        currentHoverTarget = { nodeId: targetNodeId, columnId: targetColId, isLeft: targetIsLeft };
+        const targetCoords = getHandleCoords(targetNodeId, targetColId, targetIsLeft);
+        updatePreviewPath(mode.startX, mode.startY, targetCoords.x, targetCoords.y, mode.isLeft, targetIsLeft);
+      } else {
+        if (lastHoverDot) {
+          lastHoverDot.classList.remove('handle-magnetic-target');
+          lastHoverDot = null;
+        }
+        currentHoverTarget = null;
+        updatePreviewPath(mode.startX, mode.startY, coords.x, coords.y, mode.isLeft, !mode.isLeft);
+      }
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+
+      if (lastHoverDot) {
+        lastHoverDot.classList.remove('handle-magnetic-target');
+      }
+
+      const dragDistance = Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY);
+
+      // If dragged (> 6px) and hovering over a target column or handle: complete connection!
+      if (dragDistance > 6 && currentHoverTarget) {
+        completeConnection(
+          nodeId,
+          columnId,
+          isLeft,
+          currentHoverTarget.nodeId,
+          currentHoverTarget.columnId,
+          currentHoverTarget.isLeft
+        );
+        clearPreviewPath();
+        setConnecting(null);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
   };
 
-  // Tinkercad-Style Wire Mouse Tracking (Live preview from last placed waypoint to cursor)
+  // Click-to-Connect Mouse Tracking (Live preview from source handle to cursor or hovered target)
   useEffect(() => {
     if (!connecting) return;
     let currentHoverDot: HTMLElement | null = null;
@@ -1214,26 +1258,44 @@ export default function CustomDiagramCanvas({
 
       const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
       const handleEl = elUnder?.closest('[data-handle-id]') as HTMLElement | null;
-      const dotEl = handleEl?.querySelector('.handle-dot') as HTMLElement | null;
+      const rowEl = elUnder?.closest('[data-column-row]') as HTMLElement | null;
 
-      if (handleEl && (handleEl.dataset.nodeId !== mode.sourceNodeId || handleEl.dataset.columnId !== mode.sourceColumnId) && dotEl) {
+      let targetNodeId: string | null = null;
+      let targetColId: string | null = null;
+      let targetIsLeft: boolean = false;
+      let dotEl: HTMLElement | null = null;
+
+      if (handleEl) {
+        targetNodeId = handleEl.dataset.nodeId || null;
+        targetColId = handleEl.dataset.columnId || null;
+        targetIsLeft = handleEl.dataset.side === 'left';
+        dotEl = handleEl.querySelector('.handle-dot');
+      } else if (rowEl) {
+        targetNodeId = rowEl.dataset.nodeId || null;
+        targetColId = rowEl.dataset.columnId || null;
+        const rect = rowEl.getBoundingClientRect();
+        targetIsLeft = ev.clientX < rect.left + rect.width / 2;
+        const sideHandle = rowEl.querySelector(`[data-side="${targetIsLeft ? 'left' : 'right'}"]`) as HTMLElement | null;
+        dotEl = sideHandle?.querySelector('.handle-dot') || null;
+      }
+
+      if (targetNodeId && targetColId && (targetNodeId !== mode.sourceNodeId || targetColId !== mode.sourceColumnId)) {
         if (currentHoverDot && currentHoverDot !== dotEl) {
           currentHoverDot.classList.remove('handle-magnetic-target');
         }
-        dotEl.classList.add('handle-magnetic-target');
-        currentHoverDot = dotEl;
+        if (dotEl) {
+          dotEl.classList.add('handle-magnetic-target');
+          currentHoverDot = dotEl;
+        }
 
-        const targetNodeId = handleEl.dataset.nodeId!;
-        const targetColId = handleEl.dataset.columnId!;
-        const targetIsLeft = handleEl.dataset.side === 'left';
         const targetCoords = getHandleCoords(targetNodeId, targetColId, targetIsLeft);
-        updatePreviewPath(mode.startX, mode.startY, targetCoords.x, targetCoords.y, mode.isLeft, targetIsLeft, mode.waypoints || []);
+        updatePreviewPath(mode.startX, mode.startY, targetCoords.x, targetCoords.y, mode.isLeft, targetIsLeft);
       } else {
         if (currentHoverDot) {
           currentHoverDot.classList.remove('handle-magnetic-target');
           currentHoverDot = null;
         }
-        updatePreviewPath(mode.startX, mode.startY, coords.x, coords.y, mode.isLeft, !mode.isLeft, mode.waypoints || []);
+        updatePreviewPath(mode.startX, mode.startY, coords.x, coords.y, mode.isLeft, !mode.isLeft);
       }
     };
 
@@ -1252,8 +1314,7 @@ export default function CustomDiagramCanvas({
     isSourceLeft: boolean,
     targetNodeId: string,
     targetColId: string,
-    isTargetLeft: boolean,
-    placedWaypoints: Waypoint[] = []
+    isTargetLeft: boolean
   ) => {
     const srcHandle = isSourceLeft ? `${sourceColId}-left` : `${sourceColId}-right`;
     const tgtHandle = isTargetLeft ? `${targetColId}-left` : `${targetColId}-right`;
@@ -1272,7 +1333,7 @@ export default function CustomDiagramCanvas({
               data: {
                 ...(ed.data || {}),
                 sourceColumnId: targetColId,
-                waypoints: placedWaypoints.length > 0 ? placedWaypoints : (ed.data as any)?.waypoints || [],
+                waypoints: (ed.data as any)?.waypoints || [],
               }
             };
           } else {
@@ -1283,7 +1344,7 @@ export default function CustomDiagramCanvas({
               data: {
                 ...(ed.data || {}),
                 targetColumnId: targetColId,
-                waypoints: placedWaypoints.length > 0 ? placedWaypoints : (ed.data as any)?.waypoints || [],
+                waypoints: (ed.data as any)?.waypoints || [],
               }
             };
           }
@@ -1314,7 +1375,7 @@ export default function CustomDiagramCanvas({
       type: 'relationEdge',
       selected: true,
       data: {
-        waypoints: placedWaypoints,
+        waypoints: [],
         sourceMarker: 'none',
         targetMarker: 'arrow',
         lineStyle: 'solid',
@@ -1383,12 +1444,12 @@ export default function CustomDiagramCanvas({
       startY: fixedCoords.y,
       currentX: fixedCoords.x,
       currentY: fixedCoords.y,
-      waypoints: edgeData.waypoints || [],
       reconnectingEdgeId: edge.id,
       reconnectingSide: side
     });
 
     let currentTargetDot: HTMLElement | null = null;
+    let targetTargetInfo: { nodeId: string; columnId: string; isLeft: boolean } | null = null;
 
     const onPointerMove = (ev: PointerEvent) => {
       const dist = Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY);
@@ -1396,29 +1457,48 @@ export default function CustomDiagramCanvas({
 
       const coords = canvasCoords(ev.clientX, ev.clientY);
 
-      // Magnetic Snapping
+      // Magnetic Snapping to handle or column row
       const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
       const handleEl = elUnder?.closest('[data-handle-id]') as HTMLElement | null;
-      const dotEl = handleEl?.querySelector('.handle-dot') as HTMLElement | null;
+      const rowEl = elUnder?.closest('[data-column-row]') as HTMLElement | null;
 
-      if (handleEl && handleEl.dataset.nodeId !== fixedNodeId && dotEl) {
+      let targetNodeId: string | null = null;
+      let targetColId: string | null = null;
+      let targetIsLeft: boolean = false;
+      let dotEl: HTMLElement | null = null;
+
+      if (handleEl) {
+        targetNodeId = handleEl.dataset.nodeId || null;
+        targetColId = handleEl.dataset.columnId || null;
+        targetIsLeft = handleEl.dataset.side === 'left';
+        dotEl = handleEl.querySelector('.handle-dot');
+      } else if (rowEl) {
+        targetNodeId = rowEl.dataset.nodeId || null;
+        targetColId = rowEl.dataset.columnId || null;
+        const rect = rowEl.getBoundingClientRect();
+        targetIsLeft = ev.clientX < rect.left + rect.width / 2;
+        const sideHandle = rowEl.querySelector(`[data-side="${targetIsLeft ? 'left' : 'right'}"]`) as HTMLElement | null;
+        dotEl = sideHandle?.querySelector('.handle-dot') || null;
+      }
+
+      if (targetNodeId && targetColId && (targetNodeId !== fixedNodeId || targetColId !== fixedColId)) {
         if (currentTargetDot && currentTargetDot !== dotEl) {
           currentTargetDot.classList.remove('handle-magnetic-target');
         }
-        dotEl.classList.add('handle-magnetic-target');
-        currentTargetDot = dotEl;
+        if (dotEl) {
+          dotEl.classList.add('handle-magnetic-target');
+          currentTargetDot = dotEl;
+        }
 
-        const targetNodeId = handleEl.dataset.nodeId!;
-        const targetColId = handleEl.dataset.columnId!;
-        const targetIsLeft = handleEl.dataset.side === 'left';
+        targetTargetInfo = { nodeId: targetNodeId, columnId: targetColId, isLeft: targetIsLeft };
         const targetCoords = getHandleCoords(targetNodeId, targetColId, targetIsLeft);
-
         updatePreviewPath(fixedCoords.x, fixedCoords.y, targetCoords.x, targetCoords.y, fixedIsLeft, targetIsLeft);
       } else {
         if (currentTargetDot) {
           currentTargetDot.classList.remove('handle-magnetic-target');
           currentTargetDot = null;
         }
+        targetTargetInfo = null;
         updatePreviewPath(fixedCoords.x, fixedCoords.y, coords.x, coords.y, fixedIsLeft, !fixedIsLeft);
       }
     };
@@ -1431,16 +1511,8 @@ export default function CustomDiagramCanvas({
         currentTargetDot.classList.remove('handle-magnetic-target');
       }
 
-      if (didMove) {
-        const elUnder = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
-        const handleEl = elUnder?.closest('[data-handle-id]') as HTMLElement | null;
-
-        if (handleEl && handleEl.dataset.nodeId !== fixedNodeId) {
-          const targetNodeId = handleEl.dataset.nodeId!;
-          const targetColId = handleEl.dataset.columnId!;
-          const targetIsLeft = handleEl.dataset.side === 'left';
-          completeConnection(fixedNodeId, fixedColId, fixedIsLeft, targetNodeId, targetColId, targetIsLeft);
-        }
+      if (didMove && targetTargetInfo) {
+        completeConnection(fixedNodeId, fixedColId, fixedIsLeft, targetTargetInfo.nodeId, targetTargetInfo.columnId, targetTargetInfo.isLeft);
       }
       clearPreviewPath();
       setConnecting(null);
@@ -2066,15 +2138,7 @@ export default function CustomDiagramCanvas({
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-indigo-950/95 border border-indigo-500/70 rounded-2xl px-5 py-2.5 text-indigo-100 text-xs font-medium shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-top-2 select-none">
           <div className="w-2.5 h-2.5 rounded-full bg-indigo-400 animate-ping" />
           <span>
-            {connecting.waypoints && connecting.waypoints.length > 0 ? (
-              <>
-                ⚡ <b>โหมดวางสาย (Tinkercad):</b> วางจุดหักมุมแล้ว {connecting.waypoints.length} จุด • คลิกบนบอร์ดเพื่อเพิ่มจุด • คลิกที่ Handle ปลายทางเพื่อเสร็จสิ้น • กด <b>Backspace</b> เพื่อลบจุดล่าสุด
-              </>
-            ) : (
-              <>
-                ⚡ <b>โหมดวางสายเชื่อมต่อ:</b> คลิกบนบอร์ดเพื่อสร้างจุดหักมุม • หรือคลิกที่ Handle คอลัมน์เป้าหมายเพื่อเชื่อมต่อ
-              </>
-            )}
+            ⚡ <b>โหมดเชื่อมต่อ:</b> ลากหรือคลิกไปที่คอลัมน์เป้าหมายเพื่อเชื่อมต่อ • กด <b>Esc</b> หรือคลิกพื้นที่ว่างเพื่อยกเลิก
           </span>
           <button
             onClick={(e) => {
@@ -2450,30 +2514,6 @@ export default function CustomDiagramCanvas({
           })}
         </div>
 
-        {/* Temporary Waypoint Dots placed during Connecting Mode (Tinkercad wire mode) */}
-        {connecting && connecting.waypoints && connecting.waypoints.length > 0 && (
-          <div className="absolute inset-0 pointer-events-none" style={{ width: '6000px', height: '6000px', zIndex: 33 }}>
-            {connecting.waypoints.map((wp, i) => (
-              <div
-                key={`conn-wp-${wp.id}`}
-                style={{
-                  position: 'absolute',
-                  left: `${wp.x}px`,
-                  top: `${wp.y}px`,
-                  transform: `translate(-50%, -50%) scale(${1 / zoom})`,
-                  transformOrigin: 'center center',
-                  width: '12px',
-                  height: '12px',
-                }}
-                className="rounded-full bg-indigo-500 border-2 border-white shadow-[0_0_12px_rgba(99,102,241,0.85)] flex items-center justify-center animate-pulse"
-                title={`จุดหักมุมที่ ${i + 1}`}
-              >
-                <div className="w-1.5 h-1.5 rounded-full bg-white" />
-              </div>
-            ))}
-          </div>
-        )}
-
         {/* Table Cards Layer — zIndex 25 keeps tables above SVG edges (zIndex 15) so edge hit areas don't block table dragging */}
         <div className="absolute inset-0 pointer-events-none" style={{ width: '6000px', height: '6000px', zIndex: 25 }}>
           {nodes.map((node) => {
@@ -2567,21 +2607,48 @@ export default function CustomDiagramCanvas({
                       return (
                         <div
                           key={col.id}
-                          className={`group/row relative px-3 h-[40px] flex items-center justify-between gap-1 transition-colors w-full ${
-                            isConnectingSource ? 'bg-indigo-950/50' : 'hover:bg-zinc-900/40'
+                          data-column-row="true"
+                          data-node-id={node.id}
+                          data-column-id={col.id}
+                          onClick={(e) => {
+                            if (connectingRef.current) {
+                              e.stopPropagation();
+                              const mode = connectingRef.current;
+                              if (mode.sourceNodeId !== node.id || mode.sourceColumnId !== col.id) {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const clickIsLeft = e.clientX < rect.left + rect.width / 2;
+                                completeConnection(
+                                  mode.sourceNodeId,
+                                  mode.sourceColumnId,
+                                  mode.isLeft,
+                                  node.id,
+                                  col.id,
+                                  clickIsLeft
+                                );
+                              }
+                              clearPreviewPath();
+                              setConnecting(null);
+                            }
+                          }}
+                          className={`group/row relative px-3 h-[40px] flex items-center justify-between gap-1 transition-all w-full ${
+                            isConnectingSource
+                              ? 'bg-indigo-950/60 ring-1 ring-indigo-500/50'
+                              : connecting
+                              ? 'hover:bg-indigo-950/40 hover:ring-1 hover:ring-indigo-400/50 cursor-pointer'
+                              : 'hover:bg-zinc-900/40'
                           }`}
                         >
-                          {/* Left Handle (Exactly Centered vertically) */}
+                          {/* Left Handle (Centered vertically, large hitbox for easy connection) */}
                           <div
                             onMouseDown={(e) => handleHandleMouseDown(e, node.id, col.id, true)}
                             data-handle-id={`${col.id}-left`}
                             data-node-id={node.id}
                             data-column-id={col.id}
                             data-side="left"
-                            className={`absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-crosshair z-20 transition-all ${
+                            className={`absolute left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center cursor-crosshair z-20 transition-all ${
                               connecting ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
                             }`}
-                            title="ลากเชื่อมความสัมพันธ์ (Source/Target)"
+                            title="ลากหรือคลิกเชื่อมความสัมพันธ์ (Source/Target)"
                           >
                             <div
                               data-handle-id={`${col.id}-left`}
@@ -2590,7 +2657,9 @@ export default function CustomDiagramCanvas({
                               data-side="left"
                               className={`handle-dot w-2.5 h-2.5 rounded-full border-2 transition-all ${
                                 isConnectingSource && connecting?.isLeft
-                                  ? 'border-indigo-300 bg-indigo-400 scale-125 ring-4 ring-indigo-500/30'
+                                  ? 'border-indigo-300 bg-indigo-400 scale-125 ring-4 ring-indigo-500/40 animate-pulse'
+                                  : connecting
+                                  ? 'border-indigo-400 bg-indigo-950/80 hover:bg-indigo-400 hover:scale-125'
                                   : 'border-indigo-400 bg-zinc-950 hover:bg-indigo-500 hover:scale-125'
                               }`}
                             />
@@ -2658,7 +2727,7 @@ export default function CustomDiagramCanvas({
                                     className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto bg-zinc-950/95 border border-zinc-800/95 rounded-lg shadow-xl z-50 py-1 font-mono text-[10px] text-zinc-300 backdrop-blur-xl animate-in fade-in duration-100"
                                   >
                                     {DATA_TYPES.map((t) => (
-                                      <button
+                                       <button
                                         key={t}
                                         type="button"
                                         onClick={() => {
@@ -2766,17 +2835,17 @@ export default function CustomDiagramCanvas({
                             </button>
                           </div>
 
-                          {/* Right Handle (Exactly Centered vertically) */}
+                          {/* Right Handle (Centered vertically, large hitbox for easy connection) */}
                           <div
                             onMouseDown={(e) => handleHandleMouseDown(e, node.id, col.id, false)}
                             data-handle-id={`${col.id}-right`}
                             data-node-id={node.id}
                             data-column-id={col.id}
                             data-side="right"
-                            className={`absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center cursor-crosshair z-20 transition-all ${
+                            className={`absolute right-0 top-1/2 translate-x-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center cursor-crosshair z-20 transition-all ${
                               connecting ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
                             }`}
-                            title="ลากเชื่อมความสัมพันธ์ (Source/Target)"
+                            title="ลากหรือคลิกเชื่อมความสัมพันธ์ (Source/Target)"
                           >
                             <div
                               data-handle-id={`${col.id}-right`}
@@ -2785,7 +2854,9 @@ export default function CustomDiagramCanvas({
                               data-side="right"
                               className={`handle-dot w-2.5 h-2.5 rounded-full border-2 transition-all ${
                                 isConnectingSource && !connecting?.isLeft
-                                  ? 'border-indigo-300 bg-indigo-400 scale-125 ring-4 ring-indigo-500/30'
+                                  ? 'border-indigo-300 bg-indigo-400 scale-125 ring-4 ring-indigo-500/40 animate-pulse'
+                                  : connecting
+                                  ? 'border-indigo-400 bg-indigo-950/80 hover:bg-indigo-400 hover:scale-125'
                                   : 'border-indigo-400 bg-zinc-950 hover:bg-indigo-500 hover:scale-125'
                               }`}
                             />
