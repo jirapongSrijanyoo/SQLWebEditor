@@ -50,37 +50,22 @@ const DATA_TYPES: DataType[] = [
 ];
 
 const ROUTINGS = [
-  { value: 'straight', label: 'Straight (เส้นตรง)' },
-  { value: 'step', label: 'Step (เส้นหักมุม 90°)' },
-  { value: 'smoothstep', label: 'Smooth Step (เส้นหักมุมแบบโค้ง)' },
+  { value: 'smoothstep', label: 'Entity Relation (โค้งมน)', desc: 'Draw.io ERD Smooth' },
+  { value: 'step', label: 'Entity Relation (มุมฉาก 90°)', desc: 'Draw.io ERD Sharp' },
+  { value: 'straight', label: 'Straight (เส้นตรง)', desc: 'Direct Line' },
 ];
 
 const POPUP_MARKERS = [
-  { value: 'none', label: 'None', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="35" y2="10" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'arrow', label: 'Arrow', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="33" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 33 10 L 26 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'filled-arrow', label: 'Filled Arrow', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="33" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 33 10 L 26 16 Z" fill="currentColor" stroke="currentColor" strokeWidth="1" /></svg> },
-  { value: 'hollow-arrow', label: 'Hollow Arrow', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="33" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 33 10 L 26 16 Z" fill="#09090b" stroke="currentColor" strokeWidth="1.5" /></svg> },
-  { value: 'double-arrow', label: 'Double Arrow', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="25" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 22 4 L 28 10 L 22 16 M 28 4 L 34 10 L 28 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'reverse-arrow', label: 'Reverse Arrow', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="33" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 33 4 L 26 10 L 33 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'filled-circle', label: 'Filled Circle', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="30" cy="10" r="4" fill="currentColor" /></svg> },
-  { value: 'hollow-circle', label: 'Hollow Circle', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="30" cy="10" r="4" fill="#09090b" stroke="currentColor" strokeWidth="1.5" /></svg> },
-  { value: 'filled-diamond', label: 'Filled Diamond', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 10 L 31 5 L 36 10 L 31 15 Z" fill="currentColor" /></svg> },
-  { value: 'hollow-diamond', label: 'Hollow Diamond', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 10 L 31 5 L 36 10 L 31 15 Z" fill="#09090b" stroke="currentColor" strokeWidth="1.5" /></svg> },
-  { value: 'square-filled', label: 'Filled Square', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><rect x="27" y="6" width="8" height="8" fill="currentColor" /></svg> },
-  { value: 'square-hollow', label: 'Hollow Square', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><rect x="27" y="6" width="8" height="8" fill="#09090b" stroke="currentColor" strokeWidth="1.5" /></svg> },
-  { value: 'crow-foot-one', label: 'Exactly One (||)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="35" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="22" y1="4" x2="22" y2="16" stroke="currentColor" strokeWidth="2" /><line x1="28" y1="4" x2="28" y2="16" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'crow-foot-many', label: 'One or Many (|<)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="28" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="28" y1="4" x2="28" y2="16" stroke="currentColor" strokeWidth="2" /><path d="M 35 4 L 28 10 L 35 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'crow-foot-many-plain', label: 'Many (N) (<)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="28" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 35 4 L 28 10 L 35 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'crow-foot-zero-one', label: 'Zero or One (O|)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="35" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="20" cy="10" r="3" fill="#09090b" stroke="currentColor" strokeWidth="2" /><line x1="29" y1="4" x2="29" y2="16" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'crow-foot-zero-many', label: 'Zero or Many (O<)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="23" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="23" cy="10" r="3" fill="#09090b" stroke="currentColor" strokeWidth="2" /><path d="M 35 4 L 29 10 L 35 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'uml-generalization', label: 'Generalization', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 35 10 L 26 16 Z" fill="#09090b" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'uml-composition', label: 'Composition', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="22" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 22 10 L 28 5 L 34 10 L 28 15 Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" /></svg> },
-  { value: 'uml-aggregation', label: 'Aggregation', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="22" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 22 10 L 28 5 L 34 10 L 28 15 Z" fill="#09090b" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'uml-association', label: 'Association', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="33" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 33 10 L 26 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'cross', label: 'Cross (x)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="30" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="30" y1="5" x2="36" y2="15" stroke="currentColor" strokeWidth="2" /><line x1="36" y1="5" x2="30" y2="15" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'cross-in-circle', label: 'Cross-in-Circle', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="25" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="30" cy="10" r="4" fill="#09090b" stroke="currentColor" strokeWidth="1.5" /><line x1="26" y1="10" x2="34" y2="10" stroke="currentColor" strokeWidth="1" /><line x1="30" y1="6" x2="30" y2="14" stroke="currentColor" strokeWidth="1" /></svg> },
-  { value: 'double-line-marker', label: 'Double Line', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="28" y1="4" x2="28" y2="16" stroke="currentColor" strokeWidth="2" /><line x1="32" y1="4" x2="32" y2="16" stroke="currentColor" strokeWidth="2" /></svg> },
-  { value: 'crow-foot-one-only', label: 'One Only (|)', svg: <svg className="w-12 h-6" viewBox="0 0 40 20"><line x1="5" y1="10" x2="28" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="30" y1="4" x2="30" y2="16" stroke="currentColor" strokeWidth="2" /></svg> }
+  { value: 'none', label: 'None (ไม่มีหัว)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="35" y2="10" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'arrow', label: 'Arrow (ลูกศร →)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="33" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 33 10 L 26 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'crow-foot-one', label: '1 Only (||)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="35" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="22" y1="4" x2="22" y2="16" stroke="currentColor" strokeWidth="2" /><line x1="28" y1="4" x2="28" y2="16" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'crow-foot-many', label: 'Many (<)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="28" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 35 4 L 28 10 L 35 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'crow-foot-zero-one', label: '0 or 1 (O|)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="35" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="20" cy="10" r="3" fill="#09090b" stroke="currentColor" strokeWidth="2" /><line x1="29" y1="4" x2="29" y2="16" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'crow-foot-zero-many', label: '0 or Many (O<)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="23" y2="10" stroke="currentColor" strokeWidth="2" /><circle cx="23" cy="10" r="3" fill="#09090b" stroke="currentColor" strokeWidth="2" /><path d="M 35 4 L 29 10 L 35 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'crow-foot-one-many', label: '1 or Many (|<)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="28" y2="10" stroke="currentColor" strokeWidth="2" /><line x1="28" y1="4" x2="28" y2="16" stroke="currentColor" strokeWidth="2" /><path d="M 35 4 L 28 10 L 35 16" fill="none" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'uml-generalization', label: 'Generalization (▷)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 26 4 L 35 10 L 26 16 Z" fill="#09090b" stroke="currentColor" strokeWidth="2" /></svg> },
+  { value: 'uml-composition', label: 'Composition (◆)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="22" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 22 10 L 28 5 L 34 10 L 28 15 Z" fill="currentColor" stroke="currentColor" strokeWidth="1.5" /></svg> },
+  { value: 'uml-aggregation', label: 'Aggregation (◇)', svg: <svg className="w-10 h-5" viewBox="0 0 40 20"><line x1="5" y1="10" x2="22" y2="10" stroke="currentColor" strokeWidth="2" /><path d="M 22 10 L 28 5 L 34 10 L 28 15 Z" fill="#09090b" stroke="currentColor" strokeWidth="2" /></svg> },
 ];
 
 const PRESET_RELATIONS = [
@@ -2801,495 +2786,375 @@ export default function CustomDiagramCanvas({
             );
           })}
 
-          {/* Selected Edge Floating Toolbar on Canvas */}
-          {selectedEdge && midPoint && (
-            <div
-              id={`selected-edge-popover-${selectedEdge.id}`}
-              style={{
-                position: 'absolute',
-                left: `${midPoint.x}px`,
-                top: `${midPoint.y}px`,
-                transform: `translate(-50%, -50%) translate(0px, ${75 / zoom}px) scale(${1 / zoom})`,
-                transformOrigin: 'top center',
-                pointerEvents: 'all',
-                zIndex: 100,
-              }}
-              className="flex flex-col items-center gap-2 nodrag animate-in fade-in zoom-in-95 duration-100"
-              onMouseDown={(e) => e.stopPropagation()}
-            >
-              {/* Waypoint Hint Bar */}
-              <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1 text-[9px] text-zinc-500 font-sans flex items-center gap-2 shadow-xl select-none animate-in fade-in duration-200">
-                <span className="text-zinc-400">●</span>
-                <span>ลากจุดกลม — ขยับเส้น</span>
-                <span className="text-zinc-700">•</span>
-                <span className="text-zinc-400">◇</span>
-                <span>คลิกกลาง — เพิ่มมุม</span>
-              </div>
+        </div>
+      </div>
 
-              {/* Main Pill Toolbar */}
-              <div className="bg-zinc-950 border border-zinc-700 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5">
-                {/* Line Style Button */}
-                <button
-                  onClick={() => setActiveEdgeToolbarTab(activeEdgeToolbarTab === 'line' ? null : 'line')}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeEdgeToolbarTab === 'line' ? 'bg-indigo-600 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
-                  }`}
-                  title="ปรับแต่งสไตล์เส้น"
-                >
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="12" x2="20" y2="12" /></svg>
-                  <span>เส้น</span>
-                </button>
+      {/* Selected Edge Floating Toolbar on Screen Overlay Layer (fixed size, never covers line) */}
+      {selectedEdge && midPoint && (() => {
+        const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
+        const screenX = midPoint.x * zoom + pan.x;
+        const screenY = midPoint.y * zoom + pan.y;
+        const placeAbove = screenY > 160;
 
-                <div className="w-px h-3.5 bg-zinc-700" />
+        return (
+          <div
+            id={`selected-edge-popover-${selectedEdge.id}`}
+            style={{
+              position: 'absolute',
+              left: `${screenX}px`,
+              top: placeAbove ? `${screenY - 28}px` : `${screenY + 28}px`,
+              transform: placeAbove ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+              pointerEvents: 'all',
+              zIndex: 45,
+            }}
+            className="flex flex-col items-center gap-2 nodrag animate-in fade-in zoom-in-95 duration-100 select-none"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            {/* Main Pill Toolbar */}
+            <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-700/80 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5 ring-1 ring-white/10">
+              {/* Line Style Button */}
+              <button
+                onClick={() => setActiveEdgeToolbarTab(activeEdgeToolbarTab === 'line' ? null : 'line')}
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-sans font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  activeEdgeToolbarTab === 'line' ? 'bg-indigo-600 text-white shadow-md' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                }`}
+                title="ปรับแต่งสไตล์เส้น (Draw.io Database Style)"
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="12" x2="20" y2="12" /></svg>
+                <span>เส้น</span>
+              </button>
 
-                {/* Arrowhead Button */}
-                <button
-                  onClick={() => {
-                    setActiveEdgeToolbarTab(activeEdgeToolbarTab === 'markers' ? null : 'markers');
-                    setActiveEdgeMarkerSelect(null);
-                  }}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                    activeEdgeToolbarTab === 'markers' ? 'bg-violet-600 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
-                  }`}
-                  title="เลือกหัวลูกศร"
-                >
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 12 L 18 12 M 12 6 L 18 12 L 12 18" /></svg>
-                  <span>หัวลูกศร</span>
-                </button>
+              <div className="w-px h-3.5 bg-zinc-800" />
 
-                <div className="w-px h-3.5 bg-zinc-700" />
+              {/* Arrowhead Button */}
+              <button
+                onClick={() => {
+                  setActiveEdgeToolbarTab(activeEdgeToolbarTab === 'markers' ? null : 'markers');
+                  setActiveEdgeMarkerSelect(null);
+                }}
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-sans font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  activeEdgeToolbarTab === 'markers' ? 'bg-violet-600 text-white shadow-md' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                }`}
+                title="เลือกหัวลูกศร / ความสัมพันธ์ Database (Crow's foot & UML)"
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 12 L 18 12 M 12 6 L 18 12 L 12 18" /></svg>
+                <span>หัวลูกศร</span>
+              </button>
 
-                {/* Reset Path Button — clears all waypoints */}
-                <button
-                  onClick={() => {
-                    if (((selectedEdge?.data as EdgeRelationData)?.waypoints?.length ?? 0) === 0) return;
-                    pushToHistory();
-                    updateEdgeData({ waypoints: [] });
-                  }}
-                  className={`px-2 py-1 rounded-full text-[10px] font-mono font-semibold flex items-center gap-1 transition-all cursor-pointer ${
-                    ((selectedEdge?.data as EdgeRelationData)?.waypoints?.length ?? 0) > 0
-                      ? 'text-amber-400 hover:text-amber-200 hover:bg-amber-950/40'
-                      : 'text-zinc-700 cursor-not-allowed'
-                  }`}
-                  title="Reset เส้น (ล้างจุดที่ดัดทั้งหมด)"
-                  disabled={((selectedEdge?.data as EdgeRelationData)?.waypoints?.length ?? 0) === 0}
-                >
-                  <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                  </svg>
-                  <span>Reset</span>
-                </button>
+              <div className="w-px h-3.5 bg-zinc-800" />
 
-                <div className="w-px h-3.5 bg-zinc-700" />
+              {/* Reset Path Button */}
+              <button
+                onClick={() => {
+                  if ((edgeData.waypoints?.length ?? 0) === 0) return;
+                  pushToHistory();
+                  updateEdgeData({ waypoints: [] });
+                }}
+                className={`px-2 py-1 rounded-full text-[10.5px] font-sans font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+                  (edgeData.waypoints?.length ?? 0) > 0
+                    ? 'text-amber-400 hover:text-amber-200 hover:bg-amber-950/40'
+                    : 'text-zinc-600 cursor-not-allowed'
+                }`}
+                title="Reset เส้น (คืนค่าเส้นเริ่มต้นของ Draw.io)"
+                disabled={(edgeData.waypoints?.length ?? 0) === 0}
+              >
+                <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                </svg>
+                <span>Reset</span>
+              </button>
 
-                {/* Delete Relation Button */}
-                <button
-                  onClick={() => {
-                    const sel = selectedEdge;
-                    showConfirm(
-                      'ลบเส้นความสัมพันธ์',
-                      'คุณต้องการลบเส้นเชื่อมความสัมพันธ์ที่เลือกนี้ใช่หรือไม่?',
-                      () => {
-                        pushToHistory();
-                        setEdges((eds) => eds.filter((edge) => edge.id !== sel.id));
-                        setSelectedEdge(null);
-                        
-                        // Clear FK tag if no other edges point to this column
-                        const targetNodeId = sel.target;
-                        const targetColId = sel.data?.targetColumnId;
-                        if (targetNodeId && targetColId) {
-                          const otherEdges = edgesRef.current.filter(
-                            (edge) => edge.id !== sel.id && edge.target === targetNodeId && edge.data?.targetColumnId === targetColId
+              <div className="w-px h-3.5 bg-zinc-800" />
+
+              {/* Delete Relation Button */}
+              <button
+                onClick={() => {
+                  const sel = selectedEdge;
+                  showConfirm(
+                    'ลบเส้นความสัมพันธ์',
+                    'คุณต้องการลบเส้นเชื่อมความสัมพันธ์ที่เลือกนี้ใช่หรือไม่?',
+                    () => {
+                      pushToHistory();
+                      setEdges((eds) => eds.filter((edge) => edge.id !== sel.id));
+                      setSelectedEdge(null);
+                      
+                      const targetNodeId = sel.target;
+                      const targetColId = sel.data?.targetColumnId;
+                      if (targetNodeId && targetColId) {
+                        const otherEdges = edgesRef.current.filter(
+                          (edge) => edge.id !== sel.id && edge.target === targetNodeId && edge.data?.targetColumnId === targetColId
+                        );
+                        if (otherEdges.length === 0) {
+                          setNodes((prevNodes) =>
+                            prevNodes.map((n) => {
+                              if (n.id !== targetNodeId) return n;
+                              const d = n.data as TableData;
+                              const newCols = d.columns.map((col) => {
+                                if (col.id !== targetColId) return col;
+                                return { ...col, isFK: false };
+                              });
+                              return { ...n, data: { ...d, columns: newCols } };
+                            })
                           );
-                          if (otherEdges.length === 0) {
-                            setNodes((prevNodes) =>
-                              prevNodes.map((n) => {
-                                if (n.id !== targetNodeId) return n;
-                                const d = n.data as TableData;
-                                const newCols = d.columns.map((col) => {
-                                  if (col.id !== targetColId) return col;
-                                  return { ...col, isFK: false };
-                                });
-                                return { ...n, data: { ...d, columns: newCols } };
-                              })
-                            );
-                          }
                         }
                       }
-                    );
-                  }}
-                  className="p-1 rounded-full text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 transition-all cursor-pointer"
-                  title="Delete Relation"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {/* === LINE STYLE POPOVER === */}
-              {activeEdgeToolbarTab === 'line' && (
-                <div 
-                  ref={(el) => {
-                    if (el) {
-                      el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-                      el.addEventListener('mousedown', (e) => e.stopPropagation());
-                      el.addEventListener('pointerdown', (e) => e.stopPropagation());
                     }
-                  }}
-                  className="bg-zinc-950 border border-zinc-700 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[252px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300"
-                >
-                  {/* Header */}
-                  <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
-                    <div className="flex items-center gap-1.5">
-                      <svg className="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="12" x2="20" y2="12" /></svg>
-                      <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Line Settings</span>
-                    </div>
-                    <button onClick={() => setActiveEdgeToolbarTab(null)} className="text-zinc-600 hover:text-zinc-300 transition-colors cursor-pointer">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                  );
+                }}
+                className="p-1 rounded-full text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 transition-all cursor-pointer"
+                title="Delete Relation"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* === LINE STYLE POPOVER (Draw.io Database Style) === */}
+            {activeEdgeToolbarTab === 'line' && (
+              <div 
+                ref={(el) => {
+                  if (el) {
+                    el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+                    el.addEventListener('mousedown', (e) => e.stopPropagation());
+                    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+                  }
+                }}
+                className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[260px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300 ring-1 ring-white/10"
+              >
+                {/* Header */}
+                <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
+                  <div className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="12" x2="20" y2="12" /></svg>
+                    <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Line Settings (Database)</span>
                   </div>
-
-                  {/* Routing Grid */}
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Routing</span>
-                    <div className="grid grid-cols-4 gap-1">
-                      {ROUTINGS.map((r) => {
-                        const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
-                        const isSelected = (edgeData.routing || 'bezier') === r.value;
-                        return (
-                          <button
-                            key={r.value}
-                            onClick={() => updateEdgeData({ routing: r.value as any })}
-                            className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-indigo-950/60 border-indigo-500 text-indigo-300 ring-1 ring-indigo-500/30'
-                                : 'bg-zinc-900/40 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400'
-                            }`}
-                            title={r.label}
-                          >
-                            {r.value === 'straight' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="20" x2="20" y2="4" /></svg>}
-                            {r.value === 'step' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 20 L 12 20 L 12 4 L 20 4" /></svg>}
-                            {r.value === 'step-loop' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 20 L 12 20 L 12 15 A 3 3 0 0 1 12 9 L 12 4 L 20 4" fill="none" /></svg>}
-                            {r.value === 'smoothstep' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 20 L 9 20 Q 12 20 12 17 L 12 7 Q 12 4 15 4 L 20 4" /></svg>}
-                            {r.value === 'bezier' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 20 C 14 20, 10 4, 20 4" /></svg>}
-                            {r.value === 'scurve' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 20 C 4 10, 20 14, 20 4" /></svg>}
-                            {r.value === 'zigzag' && <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 20 L 8 15 L 12 20 L 16 10 L 20 15" /></svg>}
-                            <span className="text-[7px] text-zinc-500 font-sans truncate max-w-full">{r.value}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="h-px bg-zinc-800/60" />
-
-                  {/* Line Style */}
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Style</span>
-                    <div className="grid grid-cols-4 gap-1">
-                      {([
-                        { value: 'solid', label: 'Solid', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3.5"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
-                        { value: 'double', label: 'Double', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="2"><line x1="0" y1="2" x2="30" y2="2" /><line x1="0" y1="8" x2="30" y2="8" /></svg> },
-                        { value: 'dashed', label: 'Dashed', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="5,3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
-                        { value: 'dotted', label: 'Dotted', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3.5" strokeDasharray="1,4.5" strokeLinecap="round"><line x1="2" y1="5" x2="28" y2="5" /></svg> },
-                      ] as const).map((s) => {
-                        const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
-                        const isSelected = (edgeData.lineStyle || 'solid') === s.value;
-                        return (
-                          <button
-                            key={s.value}
-                            onClick={() => updateEdgeData({ lineStyle: s.value })}
-                            className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-indigo-950/60 border-indigo-500 text-indigo-300 ring-1 ring-indigo-500/30'
-                                : 'bg-zinc-900/40 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400'
-                            }`}
-                            title={s.label}
-                          >
-                            {s.svg}
-                            <span className="text-[7px] text-zinc-500 font-sans">{s.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="h-px bg-zinc-800/60" />
-
-                  {/* Color Section */}
-                  {(() => {
-                    const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
-                    return (
-                      <div className="flex flex-col gap-2">
-                        {/* Tabs */}
-                        <div className="flex justify-between items-center pb-1">
-                          <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Color Style</span>
-                          <div className="flex bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800/80">
-                            <button
-                              onClick={() => updateEdgeData({ isGradient: false })}
-                              className={`px-2 py-0.5 rounded text-[8.5px] font-sans font-medium transition-all cursor-pointer ${
-                                !edgeData.isGradient
-                                  ? 'bg-zinc-800 text-zinc-100 font-bold shadow-sm'
-                                  : 'text-zinc-500 hover:text-zinc-300'
-                              }`}
-                            >
-                              Solid
-                            </button>
-                            <button
-                              onClick={() => updateEdgeData({ isGradient: true, strokeColorEnd: edgeData.strokeColorEnd || '#f43f5e' })}
-                              className={`px-2 py-0.5 rounded text-[8.5px] font-sans font-medium transition-all cursor-pointer ${
-                                edgeData.isGradient
-                                  ? 'bg-zinc-800 text-zinc-100 font-bold shadow-sm'
-                                  : 'text-zinc-500 hover:text-zinc-300'
-                              }`}
-                            >
-                              Gradient
-                            </button>
-                          </div>
-                        </div>
-
-                        {!edgeData.isGradient ? (
-                          /* SOLID COLOR PANEL */
-                          <div className="space-y-2">
-                            {/* Preset Colors */}
-                            <div className="flex flex-wrap gap-1.5 items-center">
-                              {['#818cf8','#10b981','#f43f5e','#f59e0b','#06b6d4','#64748b','#ffffff'].map((c) => {
-                                const isSelected = (edgeData.strokeColor || '#818cf8').toLowerCase() === c.toLowerCase();
-                                return (
-                                  <button
-                                    key={c}
-                                    onClick={() => updateEdgeData({ strokeColor: c })}
-                                    style={{ backgroundColor: c }}
-                                    className={`w-4.5 h-4.5 rounded-full border transition-all cursor-pointer ${
-                                      isSelected ? 'border-white scale-125 ring-2 ring-white/20' : 'border-zinc-700 hover:scale-110'
-                                    }`}
-                                    title={c}
-                                  />
-                                );
-                              })}
-                              <div className="relative w-4.5 h-4.5 rounded-full border border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 transition-all cursor-pointer">
-                                <input
-                                  type="color"
-                                  value={edgeData.strokeColor || '#818cf8'}
-                                  onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
-                                  className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
-                                />
-                              </div>
-                            </div>
-
-                            {/* HEX Input */}
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[8.5px] font-mono text-zinc-500">HEX:</span>
-                              <input
-                                type="text"
-                                maxLength={7}
-                                value={edgeData.strokeColor || '#818cf8'}
-                                onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
-                                className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5 text-[9px] font-mono text-zinc-300 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
-                                placeholder="#818cf8"
-                              />
-                            </div>
-                          </div>
-                        ) : (
-                          /* GRADIENT COLOR PANEL */
-                          <div className="space-y-2">
-                            {/* Two Color Pickers Side by Side */}
-                            <div className="flex gap-2">
-                              {/* Start Color */}
-                              <div className="flex-1 flex flex-col gap-1">
-                                <span className="text-[8px] font-sans text-zinc-500">Start (เริ่มต้น)</span>
-                                <div className="flex items-center gap-1.5 bg-zinc-900/50 border border-zinc-800/80 rounded px-1.5 py-0.5">
-                                  <div className="relative w-3.5 h-3.5 rounded border border-zinc-700 overflow-hidden shrink-0" style={{ backgroundColor: edgeData.strokeColor || '#818cf8' }}>
-                                    <input
-                                      type="color"
-                                      value={edgeData.strokeColor || '#818cf8'}
-                                      onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
-                                      className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
-                                    />
-                                  </div>
-                                  <input
-                                    type="text"
-                                    maxLength={7}
-                                    value={edgeData.strokeColor || '#818cf8'}
-                                    onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
-                                    className="w-full bg-transparent text-[8.5px] font-mono text-zinc-300 focus:outline-none border-none p-0"
-                                    placeholder="#818cf8"
-                                  />
-                                </div>
-                              </div>
-
-                              {/* End Color */}
-                              <div className="flex-1 flex flex-col gap-1">
-                                <span className="text-[8px] font-sans text-zinc-500">End (สิ้นสุด)</span>
-                                <div className="flex items-center gap-1.5 bg-zinc-900/50 border border-zinc-800/80 rounded px-1.5 py-0.5">
-                                  <div className="relative w-3.5 h-3.5 rounded border border-zinc-700 overflow-hidden shrink-0" style={{ backgroundColor: edgeData.strokeColorEnd || '#f43f5e' }}>
-                                    <input
-                                      type="color"
-                                      value={edgeData.strokeColorEnd || '#f43f5e'}
-                                      onChange={(e) => updateEdgeData({ strokeColorEnd: e.target.value })}
-                                      className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
-                                    />
-                                  </div>
-                                  <input
-                                    type="text"
-                                    maxLength={7}
-                                    value={edgeData.strokeColorEnd || '#f43f5e'}
-                                    onChange={(e) => updateEdgeData({ strokeColorEnd: e.target.value })}
-                                    className="w-full bg-transparent text-[8.5px] font-mono text-zinc-300 focus:outline-none border-none p-0"
-                                    placeholder="#f43f5e"
-                                  />
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Preset Gradients */}
-                            <div className="flex gap-1.5 pt-0.5">
-                              {[
-                                { start: '#818cf8', end: '#f43f5e', label: 'Indigo-Rose' },
-                                { start: '#a78bfa', end: '#f59e0b', label: 'Violet-Amber' },
-                                { start: '#10b981', end: '#06b6d4', label: 'Emerald-Teal' },
-                              ].map((g, idx) => (
-                                <button
-                                  key={idx}
-                                  onClick={() => updateEdgeData({ strokeColor: g.start, strokeColorEnd: g.end })}
-                                  className="flex-1 h-3.5 rounded border border-zinc-800/80 cursor-pointer overflow-hidden flex"
-                                  title={g.label}
-                                >
-                                  <div className="flex-1 h-full" style={{ backgroundColor: g.start }} />
-                                  <div className="flex-1 h-full" style={{ backgroundColor: g.end }} />
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  <div className="h-px bg-zinc-800/60" />
-
-                  {/* Thickness */}
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-wider font-sans">Thickness</span>
-                      <span className="text-[9px] font-bold text-indigo-400 font-mono">
-                        {(selectedEdge.data?.strokeWidth !== undefined ? selectedEdge.data.strokeWidth : 2.5).toFixed(1)}px
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="1.0"
-                      max="8.0"
-                      step="0.5"
-                      value={selectedEdge.data?.strokeWidth !== undefined ? selectedEdge.data.strokeWidth : 2.5}
-                      onChange={(e) => updateEdgeData({ strokeWidth: parseFloat(e.target.value) })}
-                      className="w-full accent-indigo-500 cursor-pointer h-1 rounded-lg"
-                    />
-                  </div>
+                  <button onClick={() => setActiveEdgeToolbarTab(null)} className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-              )}
 
-              {/* === MARKERS / ARROWHEADS POPOVER === */}
-              {activeEdgeToolbarTab === 'markers' && (
-                <div 
-                  ref={(el) => {
-                    if (el) {
-                      el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-                      el.addEventListener('mousedown', (e) => e.stopPropagation());
-                      el.addEventListener('pointerdown', (e) => e.stopPropagation());
-                    }
-                  }}
-                  className="bg-zinc-950 border border-zinc-700 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[252px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300"
-                >
-                  {/* Header */}
-                  <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
-                    <div className="flex items-center gap-1.5">
-                      <svg className="w-3.5 h-3.5 text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 12 L 18 12 M 12 6 L 18 12 L 12 18" /></svg>
-                      <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Arrowheads</span>
-                    </div>
-                    <button onClick={() => setActiveEdgeToolbarTab(null)} className="text-zinc-600 hover:text-zinc-300 transition-colors cursor-pointer">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Source + Target side-by-side selectors */}
-                  <div className="grid grid-cols-2 gap-2">
-                    {(['source', 'target'] as const).map((side) => {
-                      const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
-                      const currentMarker = side === 'source' ? (edgeData.sourceMarker || 'none') : (edgeData.targetMarker || 'arrow');
-                      const isOpen = activeEdgeMarkerSelect === side;
+                {/* Routing Selector for Database */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Routing (รูปแบบเส้น)</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {ROUTINGS.map((r) => {
+                      const isSelected = (edgeData.routing || 'smoothstep') === r.value;
                       return (
-                        <div key={side} className="flex flex-col gap-1 relative">
-                          <span className="text-[8px] font-bold text-zinc-500 uppercase tracking-wider font-sans">
-                            {side === 'source' ? '← Source' : 'Target →'}
+                        <button
+                          key={r.value}
+                          onClick={() => updateEdgeData({ routing: r.value as any })}
+                          className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-950/70 border-indigo-500 text-indigo-300 ring-1 ring-indigo-500/40'
+                              : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400'
+                          }`}
+                          title={r.label}
+                        >
+                          {r.value === 'smoothstep' && (
+                            <svg className="w-6 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M 4 20 L 9 20 Q 12 20 12 17 L 12 7 Q 12 4 15 4 L 20 4" />
+                            </svg>
+                          )}
+                          {r.value === 'step' && (
+                            <svg className="w-6 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <path d="M 4 20 L 12 20 L 12 4 L 20 4" />
+                            </svg>
+                          )}
+                          {r.value === 'straight' && (
+                            <svg className="w-6 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                              <line x1="4" y1="20" x2="20" y2="4" />
+                            </svg>
+                          )}
+                          <span className="text-[7.5px] font-sans font-medium text-center leading-tight">
+                            {r.value === 'smoothstep' ? 'ER โค้งมน' : r.value === 'step' ? 'ER มุมฉาก' : 'เส้นตรง'}
                           </span>
-                          <button
-                            onClick={() => setActiveEdgeMarkerSelect(isOpen ? null : side)}
-                            className={`w-full py-2 px-2 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
-                              isOpen
-                                ? 'bg-violet-950/30 border-violet-500 text-violet-300'
-                                : 'bg-zinc-900/40 border-zinc-800 hover:border-zinc-600 text-indigo-400'
-                            }`}
-                          >
-                            <div className="scale-75 -my-1">
-                              {POPUP_MARKERS.find((m) => m.value === currentMarker)?.svg}
-                            </div>
-                            <span className="text-[8px] text-zinc-500">▾</span>
-                          </button>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
-
-                  {/* Floating Marker Grid Popup */}
-                  {(activeEdgeMarkerSelect === 'source' || activeEdgeMarkerSelect === 'target') && (
-                    <>
-                      <div className="fixed inset-0 z-40" onClick={() => setActiveEdgeMarkerSelect(null)} />
-                      <div className="absolute top-[110px] left-[255px] w-[210px] bg-[#0d0d10] border border-zinc-800 rounded-2xl shadow-2xl p-2.5 z-50 flex flex-col gap-2 animate-in fade-in zoom-in-95 duration-100 backdrop-blur-xl">
-                        <div className="flex items-center gap-1.5 pb-1 border-b border-zinc-800/60">
-                          <span className="text-[9px] font-bold text-zinc-400 font-sans uppercase tracking-wider">
-                            {activeEdgeMarkerSelect === 'source' ? 'Source Marker' : 'Target Marker'}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-1 max-h-[220px] overflow-y-auto pr-0.5">
-                          {POPUP_MARKERS.map((m) => {
-                            const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
-                            const currentVal = activeEdgeMarkerSelect === 'source'
-                              ? (edgeData.sourceMarker || 'none')
-                              : (edgeData.targetMarker || 'arrow');
-                            const isSelected = currentVal === m.value;
-                            return (
-                              <button
-                                key={m.value}
-                                onClick={() => {
-                                  const fields = activeEdgeMarkerSelect === 'source'
-                                    ? { sourceMarker: m.value }
-                                    : { targetMarker: m.value };
-                                  updateEdgeData(fields as any);
-                                  setActiveEdgeMarkerSelect(null);
-                                }}
-                                className={`p-1.5 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-violet-950/60 border-violet-500 text-violet-300 ring-1 ring-violet-500/40'
-                                    : 'bg-zinc-900/40 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-500 hover:text-zinc-300'
-                                }`}
-                                title={m.label}
-                              >
-                                <div className="scale-90">{m.svg}</div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </>
-                  )}
                 </div>
-              )}
 
-            </div>
-          )}
-        </div>
-      </div>
+                <div className="h-px bg-zinc-800/80" />
+
+                {/* Line Style */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Style (ชนิดเส้น)</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {([
+                      { value: 'solid', label: 'ทึบ (Solid)', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
+                      { value: 'dashed', label: 'ประ (Dashed)', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="5,3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
+                      { value: 'dotted', label: 'จุด (Dotted)', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3.5" strokeDasharray="1,4" strokeLinecap="round"><line x1="2" y1="5" x2="28" y2="5" /></svg> },
+                    ] as const).map((s) => {
+                      const isSelected = (edgeData.lineStyle || 'solid') === s.value;
+                      return (
+                        <button
+                          key={s.value}
+                          onClick={() => updateEdgeData({ lineStyle: s.value })}
+                          className={`py-2 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-indigo-950/70 border-indigo-500 text-indigo-300 ring-1 ring-indigo-500/40'
+                              : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400'
+                          }`}
+                          title={s.label}
+                        >
+                          {s.svg}
+                          <span className="text-[8px] text-zinc-400 font-sans">{s.label.split(' ')[0]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="h-px bg-zinc-800/80" />
+
+                {/* Color Section */}
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Color (สีเส้น)</span>
+                    <span className="text-[9px] font-mono text-zinc-500">{edgeData.strokeColor || '#818cf8'}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {['#818cf8', '#10b981', '#f43f5e', '#f59e0b', '#06b6d4', '#94a3b8', '#ffffff'].map((c) => {
+                      const isSelected = (edgeData.strokeColor || '#818cf8').toLowerCase() === c.toLowerCase();
+                      return (
+                        <button
+                          key={c}
+                          onClick={() => updateEdgeData({ strokeColor: c })}
+                          style={{ backgroundColor: c }}
+                          className={`w-5 h-5 rounded-full border transition-all cursor-pointer ${
+                            isSelected ? 'border-white scale-110 ring-2 ring-white/30' : 'border-zinc-700 hover:scale-110'
+                          }`}
+                          title={c}
+                        />
+                      );
+                    })}
+                    <div className="relative w-5 h-5 rounded-full border border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 transition-all cursor-pointer shrink-0">
+                      <input
+                        type="color"
+                        value={edgeData.strokeColor || '#818cf8'}
+                        onChange={(e) => updateEdgeData({ strokeColor: e.target.value })}
+                        className="absolute opacity-0 inset-0 w-full h-full cursor-pointer scale-150"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="h-px bg-zinc-800/80" />
+
+                {/* Thickness */}
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Thickness (ความหนา)</span>
+                    <span className="text-[9px] font-bold text-indigo-400 font-mono">
+                      {(edgeData.strokeWidth !== undefined ? edgeData.strokeWidth : 2.5).toFixed(1)}px
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min="1.0"
+                    max="6.0"
+                    step="0.5"
+                    value={edgeData.strokeWidth !== undefined ? edgeData.strokeWidth : 2.5}
+                    onChange={(e) => updateEdgeData({ strokeWidth: parseFloat(e.target.value) })}
+                    className="w-full accent-indigo-500 cursor-pointer h-1.5 rounded-lg bg-zinc-800"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* === MARKERS / ARROWHEADS POPOVER (Draw.io Database Cardinality) === */}
+            {activeEdgeToolbarTab === 'markers' && (
+              <div 
+                ref={(el) => {
+                  if (el) {
+                    el.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+                    el.addEventListener('mousedown', (e) => e.stopPropagation());
+                    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+                  }
+                }}
+                className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[260px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300 ring-1 ring-white/10"
+              >
+                {/* Header */}
+                <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
+                  <div className="flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 12 L 18 12 M 12 6 L 18 12 L 12 18" /></svg>
+                    <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Database Markers (ERD)</span>
+                  </div>
+                  <button onClick={() => setActiveEdgeToolbarTab(null)} className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Source + Target side-by-side selectors */}
+                <div className="grid grid-cols-2 gap-2">
+                  {(['source', 'target'] as const).map((side) => {
+                    const currentMarker = side === 'source' ? (edgeData.sourceMarker || 'none') : (edgeData.targetMarker || 'arrow');
+                    const isOpen = activeEdgeMarkerSelect === side;
+                    return (
+                      <div key={side} className="flex flex-col gap-1 relative">
+                        <span className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-wider font-sans">
+                          {side === 'source' ? '← Source (ต้นทาง)' : 'Target (ปลายทาง) →'}
+                        </span>
+                        <button
+                          onClick={() => setActiveEdgeMarkerSelect(isOpen ? null : side)}
+                          className={`w-full py-2 px-2 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+                            isOpen
+                              ? 'bg-violet-950/50 border-violet-500 text-violet-300 ring-1 ring-violet-500/40'
+                              : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 text-indigo-400'
+                          }`}
+                        >
+                          <div className="scale-80 -my-1">
+                            {POPUP_MARKERS.find((m) => m.value === currentMarker)?.svg}
+                          </div>
+                          <span className="text-[8px] text-zinc-500">▾</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Floating Marker Grid Popup */}
+                {(activeEdgeMarkerSelect === 'source' || activeEdgeMarkerSelect === 'target') && (
+                  <div className="bg-[#0c0c10] border border-zinc-800 rounded-xl p-2 flex flex-col gap-1.5 animate-in fade-in zoom-in-95 duration-100">
+                    <span className="text-[8.5px] font-bold text-zinc-400 font-sans uppercase tracking-wider">
+                      {activeEdgeMarkerSelect === 'source' ? 'เลือกหัว Source' : 'เลือกหัว Target'}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 max-h-[190px] overflow-y-auto pr-0.5">
+                      {POPUP_MARKERS.map((m) => {
+                        const currentVal = activeEdgeMarkerSelect === 'source'
+                          ? (edgeData.sourceMarker || 'none')
+                          : (edgeData.targetMarker || 'arrow');
+                        const isSelected = currentVal === m.value;
+                        return (
+                          <button
+                            key={m.value}
+                            onClick={() => {
+                              const fields = activeEdgeMarkerSelect === 'source'
+                                ? { sourceMarker: m.value }
+                                : { targetMarker: m.value };
+                              updateEdgeData(fields as any);
+                              setActiveEdgeMarkerSelect(null);
+                            }}
+                            className={`p-1.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-violet-950/60 border-violet-500 text-violet-300 ring-1 ring-violet-500/40'
+                                : 'bg-zinc-900/50 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200'
+                            }`}
+                            title={m.label}
+                          >
+                            <div className="scale-75">{m.svg}</div>
+                            <span className="text-[7.5px] font-sans font-medium text-zinc-400 truncate max-w-[95px]">{m.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Floating Shortcuts Reference Helper */}
       <div className="absolute bottom-4 right-4 z-40 bg-zinc-900/90 border border-zinc-800/90 rounded-2xl p-3.5 shadow-2xl backdrop-blur-md w-[280px] text-zinc-400 select-none">
