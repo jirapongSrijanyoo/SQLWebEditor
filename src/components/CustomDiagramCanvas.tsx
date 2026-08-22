@@ -713,6 +713,7 @@ export default function CustomDiagramCanvas({
   const nameInputRef = useRef<HTMLInputElement>(null);
   const [isPanning, setIsPanning] = useState(false);
   const [spacePressed, setSpacePressed] = useState(false);
+  const [showEdgeToolbar, setShowEdgeToolbar] = useState(true);
 
   // Connecting state
   const [connecting, setConnecting] = useState<ConnectingState | null>(null);
@@ -1064,9 +1065,22 @@ export default function CustomDiagramCanvas({
         latestPanX = startPan.x + dx;
         latestPanY = startPan.y + dy;
 
+        panRef.current = { x: latestPanX, y: latestPanY };
+
         const scaleLayer = document.getElementById('canvas-scale-layer');
         if (scaleLayer) {
           scaleLayer.style.transform = `translate(${latestPanX}px, ${latestPanY}px) scale(${zoomRef.current})`;
+        }
+
+        const popoverEl = document.getElementById('selected-edge-popover-container');
+        if (popoverEl && selectedEdgeRef.current) {
+          const mid = getEdgeMidpoint(selectedEdgeRef.current);
+          if (mid) {
+            const screenX = mid.x * zoomRef.current + latestPanX;
+            const screenY = mid.y * zoomRef.current + latestPanY;
+            popoverEl.style.left = `${screenX}px`;
+            popoverEl.style.top = `${screenY + 16}px`;
+          }
         }
       };
 
@@ -2032,6 +2046,19 @@ export default function CustomDiagramCanvas({
         >
           <Maximize2 className="w-4 h-4" />
         </button>
+        <div className="w-px h-4 bg-zinc-800" />
+        <button
+          onClick={() => setShowEdgeToolbar(!showEdgeToolbar)}
+          className={`p-1.5 rounded-lg cursor-pointer active:scale-90 transition-all flex items-center gap-1 text-[11px] font-sans ${
+            showEdgeToolbar
+              ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/40'
+              : 'hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300'
+          }`}
+          title={showEdgeToolbar ? 'ซ่อน Popover ปรับแต่งเส้น (เปิดอยู่ - กดเพื่อปิด)' : 'แสดง Popover ปรับแต่งเส้น (ปิดอยู่ - กดเพื่อเปิด)'}
+        >
+          <Sliders className="w-3.5 h-3.5" />
+          <span className="text-[10px] hidden sm:inline">{showEdgeToolbar ? 'Toolbar เปิด' : 'Toolbar ปิด'}</span>
+        </button>
       </div>
 
       {/* Connecting Mode Banner */}
@@ -2789,29 +2816,28 @@ export default function CustomDiagramCanvas({
         </div>
       </div>
 
-      {/* Selected Edge Floating Toolbar on Screen Overlay Layer (fixed size, never covers line) */}
-      {selectedEdge && midPoint && (() => {
+      {/* Selected Edge Floating Toolbar on Screen Overlay Layer (fixed size, anchors top at line click position, expands downwards) */}
+      {showEdgeToolbar && selectedEdge && midPoint && (() => {
         const edgeData = (selectedEdge.data || {}) as EdgeRelationData;
         const screenX = midPoint.x * zoom + pan.x;
         const screenY = midPoint.y * zoom + pan.y;
-        const placeAbove = screenY > 160;
 
         return (
           <div
-            id={`selected-edge-popover-${selectedEdge.id}`}
+            id="selected-edge-popover-container"
             style={{
               position: 'absolute',
               left: `${screenX}px`,
-              top: placeAbove ? `${screenY - 28}px` : `${screenY + 28}px`,
-              transform: placeAbove ? 'translate(-50%, -100%)' : 'translate(-50%, 0)',
+              top: `${screenY + 16}px`,
+              transform: 'translate(-50%, 0)',
               pointerEvents: 'all',
               zIndex: 45,
             }}
-            className="flex flex-col items-center gap-2 nodrag animate-in fade-in zoom-in-95 duration-100 select-none"
+            className="flex flex-col items-center gap-1.5 nodrag animate-in fade-in duration-100 select-none"
             onMouseDown={(e) => e.stopPropagation()}
           >
             {/* Main Pill Toolbar */}
-            <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-700/80 rounded-full px-3 py-1.5 shadow-2xl flex items-center gap-1.5 ring-1 ring-white/10">
+            <div className="bg-zinc-950/95 backdrop-blur-md border border-zinc-700/80 rounded-full px-3 py-1 shadow-2xl flex items-center gap-1.5 ring-1 ring-white/10">
               {/* Line Style Button */}
               <button
                 onClick={() => setActiveEdgeToolbarTab(activeEdgeToolbarTab === 'line' ? null : 'line')}
@@ -2907,6 +2933,20 @@ export default function CustomDiagramCanvas({
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
+
+              <div className="w-px h-3.5 bg-zinc-800" />
+
+              {/* Close/Hide Popover Button */}
+              <button
+                onClick={() => {
+                  setSelectedEdge(null);
+                  setActiveEdgeToolbarTab(null);
+                }}
+                className="p-1 rounded-full text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 transition-all cursor-pointer"
+                title="ปิด Toolbar (หรือกด Esc)"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
 
             {/* === LINE STYLE POPOVER (Draw.io Database Style) === */}
@@ -2919,13 +2959,13 @@ export default function CustomDiagramCanvas({
                     el.addEventListener('pointerdown', (e) => e.stopPropagation());
                   }
                 }}
-                className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[260px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300 ring-1 ring-white/10"
+                className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5 w-[250px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300 ring-1 ring-white/10"
               >
                 {/* Header */}
-                <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
+                <div className="flex items-center justify-between pb-1 border-b border-zinc-800/80">
                   <div className="flex items-center gap-1.5">
                     <svg className="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="4" y1="12" x2="20" y2="12" /></svg>
-                    <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Line Settings (Database)</span>
+                    <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Line Settings</span>
                   </div>
                   <button onClick={() => setActiveEdgeToolbarTab(null)} className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer">
                     <X className="w-3.5 h-3.5" />
@@ -2933,8 +2973,8 @@ export default function CustomDiagramCanvas({
                 </div>
 
                 {/* Routing Selector for Database */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Routing (รูปแบบเส้น)</span>
+                <div className="flex flex-col gap-1">
+                  <span className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Routing (รูปแบบเส้น)</span>
                   <div className="grid grid-cols-3 gap-1">
                     {ROUTINGS.map((r) => {
                       const isSelected = (edgeData.routing || 'smoothstep') === r.value;
@@ -2942,7 +2982,7 @@ export default function CustomDiagramCanvas({
                         <button
                           key={r.value}
                           onClick={() => updateEdgeData({ routing: r.value as any })}
-                          className={`p-2 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          className={`p-1.5 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-indigo-950/70 border-indigo-500 text-indigo-300 ring-1 ring-indigo-500/40'
                               : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400'
@@ -2950,17 +2990,17 @@ export default function CustomDiagramCanvas({
                           title={r.label}
                         >
                           {r.value === 'smoothstep' && (
-                            <svg className="w-6 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className="w-5 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="M 4 20 L 9 20 Q 12 20 12 17 L 12 7 Q 12 4 15 4 L 20 4" />
                             </svg>
                           )}
                           {r.value === 'step' && (
-                            <svg className="w-6 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className="w-5 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="M 4 20 L 12 20 L 12 4 L 20 4" />
                             </svg>
                           )}
                           {r.value === 'straight' && (
-                            <svg className="w-6 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                            <svg className="w-5 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <line x1="4" y1="20" x2="20" y2="4" />
                             </svg>
                           )}
@@ -2976,20 +3016,20 @@ export default function CustomDiagramCanvas({
                 <div className="h-px bg-zinc-800/80" />
 
                 {/* Line Style */}
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Style (ชนิดเส้น)</span>
+                <div className="flex flex-col gap-1">
+                  <span className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Style (ชนิดเส้น)</span>
                   <div className="grid grid-cols-3 gap-1">
                     {([
-                      { value: 'solid', label: 'ทึบ (Solid)', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
-                      { value: 'dashed', label: 'ประ (Dashed)', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="5,3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
-                      { value: 'dotted', label: 'จุด (Dotted)', svg: <svg className="w-6 h-3" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3.5" strokeDasharray="1,4" strokeLinecap="round"><line x1="2" y1="5" x2="28" y2="5" /></svg> },
+                      { value: 'solid', label: 'ทึบ (Solid)', svg: <svg className="w-5 h-2.5" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
+                      { value: 'dashed', label: 'ประ (Dashed)', svg: <svg className="w-5 h-2.5" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="5,3"><line x1="0" y1="5" x2="30" y2="5" /></svg> },
+                      { value: 'dotted', label: 'จุด (Dotted)', svg: <svg className="w-5 h-2.5" viewBox="0 0 30 10" fill="none" stroke="currentColor" strokeWidth="3.5" strokeDasharray="1,4" strokeLinecap="round"><line x1="2" y1="5" x2="28" y2="5" /></svg> },
                     ] as const).map((s) => {
                       const isSelected = (edgeData.lineStyle || 'solid') === s.value;
                       return (
                         <button
                           key={s.value}
                           onClick={() => updateEdgeData({ lineStyle: s.value })}
-                          className={`py-2 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                          className={`py-1.5 px-1 rounded-xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-indigo-950/70 border-indigo-500 text-indigo-300 ring-1 ring-indigo-500/40'
                               : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400'
@@ -2997,7 +3037,7 @@ export default function CustomDiagramCanvas({
                           title={s.label}
                         >
                           {s.svg}
-                          <span className="text-[8px] text-zinc-400 font-sans">{s.label.split(' ')[0]}</span>
+                          <span className="text-[7.5px] text-zinc-400 font-sans">{s.label.split(' ')[0]}</span>
                         </button>
                       );
                     })}
@@ -3007,10 +3047,10 @@ export default function CustomDiagramCanvas({
                 <div className="h-px bg-zinc-800/80" />
 
                 {/* Color Section */}
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-1.5">
                   <div className="flex justify-between items-center">
-                    <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Color (สีเส้น)</span>
-                    <span className="text-[9px] font-mono text-zinc-500">{edgeData.strokeColor || '#818cf8'}</span>
+                    <span className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Color (สีเส้น)</span>
+                    <span className="text-[8.5px] font-mono text-zinc-500">{edgeData.strokeColor || '#818cf8'}</span>
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -3021,14 +3061,14 @@ export default function CustomDiagramCanvas({
                           key={c}
                           onClick={() => updateEdgeData({ strokeColor: c })}
                           style={{ backgroundColor: c }}
-                          className={`w-5 h-5 rounded-full border transition-all cursor-pointer ${
+                          className={`w-4.5 h-4.5 rounded-full border transition-all cursor-pointer ${
                             isSelected ? 'border-white scale-110 ring-2 ring-white/30' : 'border-zinc-700 hover:scale-110'
                           }`}
                           title={c}
                         />
                       );
                     })}
-                    <div className="relative w-5 h-5 rounded-full border border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 transition-all cursor-pointer shrink-0">
+                    <div className="relative w-4.5 h-4.5 rounded-full border border-zinc-600 overflow-hidden bg-[conic-gradient(from_0deg,#ff0000,#ffff00,#00ff00,#00ffff,#0000ff,#ff00ff,#ff0000)] hover:scale-110 transition-all cursor-pointer shrink-0">
                       <input
                         type="color"
                         value={edgeData.strokeColor || '#818cf8'}
@@ -3044,8 +3084,8 @@ export default function CustomDiagramCanvas({
                 {/* Thickness */}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Thickness (ความหนา)</span>
-                    <span className="text-[9px] font-bold text-indigo-400 font-mono">
+                    <span className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-wider font-sans">Thickness (ความหนา)</span>
+                    <span className="text-[8.5px] font-bold text-indigo-400 font-mono">
                       {(edgeData.strokeWidth !== undefined ? edgeData.strokeWidth : 2.5).toFixed(1)}px
                     </span>
                   </div>
@@ -3056,7 +3096,7 @@ export default function CustomDiagramCanvas({
                     step="0.5"
                     value={edgeData.strokeWidth !== undefined ? edgeData.strokeWidth : 2.5}
                     onChange={(e) => updateEdgeData({ strokeWidth: parseFloat(e.target.value) })}
-                    className="w-full accent-indigo-500 cursor-pointer h-1.5 rounded-lg bg-zinc-800"
+                    className="w-full accent-indigo-500 cursor-pointer h-1 rounded-lg bg-zinc-800"
                   />
                 </div>
               </div>
@@ -3072,13 +3112,13 @@ export default function CustomDiagramCanvas({
                     el.addEventListener('pointerdown', (e) => e.stopPropagation());
                   }
                 }}
-                className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3.5 shadow-2xl flex flex-col gap-3 w-[260px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300 ring-1 ring-white/10"
+                className="bg-zinc-950/95 backdrop-blur-xl border border-zinc-700/80 rounded-2xl p-3 shadow-2xl flex flex-col gap-2.5 w-[250px] animate-in fade-in slide-in-from-top-1 duration-100 text-zinc-300 ring-1 ring-white/10"
               >
                 {/* Header */}
-                <div className="flex items-center justify-between pb-1.5 border-b border-zinc-800/80">
+                <div className="flex items-center justify-between pb-1 border-b border-zinc-800/80">
                   <div className="flex items-center gap-1.5">
                     <svg className="w-3.5 h-3.5 text-violet-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M 4 12 L 18 12 M 12 6 L 18 12 L 12 18" /></svg>
-                    <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Database Markers (ERD)</span>
+                    <span className="text-[10px] font-bold text-zinc-300 font-sans tracking-wider uppercase">Database Markers</span>
                   </div>
                   <button onClick={() => setActiveEdgeToolbarTab(null)} className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer">
                     <X className="w-3.5 h-3.5" />
@@ -3092,18 +3132,18 @@ export default function CustomDiagramCanvas({
                     const isOpen = activeEdgeMarkerSelect === side;
                     return (
                       <div key={side} className="flex flex-col gap-1 relative">
-                        <span className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-wider font-sans">
-                          {side === 'source' ? '← Source (ต้นทาง)' : 'Target (ปลายทาง) →'}
+                        <span className="text-[8px] font-bold text-zinc-400 uppercase tracking-wider font-sans">
+                          {side === 'source' ? '← Source' : 'Target →'}
                         </span>
                         <button
                           onClick={() => setActiveEdgeMarkerSelect(isOpen ? null : side)}
-                          className={`w-full py-2 px-2 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
+                          className={`w-full py-1.5 px-2 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
                             isOpen
                               ? 'bg-violet-950/50 border-violet-500 text-violet-300 ring-1 ring-violet-500/40'
                               : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-600 text-indigo-400'
                           }`}
                         >
-                          <div className="scale-80 -my-1">
+                          <div className="scale-75 -my-1">
                             {POPUP_MARKERS.find((m) => m.value === currentMarker)?.svg}
                           </div>
                           <span className="text-[8px] text-zinc-500">▾</span>
@@ -3113,13 +3153,17 @@ export default function CustomDiagramCanvas({
                   })}
                 </div>
 
-                {/* Floating Marker Grid Popup */}
+                {/* Compact 5x2 Marker Grid (ALL 10 markers shown directly with NO scrolling and NO text description) */}
                 {(activeEdgeMarkerSelect === 'source' || activeEdgeMarkerSelect === 'target') && (
-                  <div className="bg-[#0c0c10] border border-zinc-800 rounded-xl p-2 flex flex-col gap-1.5 animate-in fade-in zoom-in-95 duration-100">
-                    <span className="text-[8.5px] font-bold text-zinc-400 font-sans uppercase tracking-wider">
-                      {activeEdgeMarkerSelect === 'source' ? 'เลือกหัว Source' : 'เลือกหัว Target'}
-                    </span>
-                    <div className="grid grid-cols-2 gap-1 max-h-[190px] overflow-y-auto pr-0.5">
+                  <div className="bg-[#09090d] border border-zinc-800 rounded-xl p-1.5 flex flex-col gap-1 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="flex items-center justify-between px-0.5">
+                      <span className="text-[8px] font-bold text-zinc-400 font-sans uppercase tracking-wider">
+                        {activeEdgeMarkerSelect === 'source' ? 'เลือกหัว Source' : 'เลือกหัว Target'}
+                      </span>
+                      <span className="text-[7.5px] text-zinc-500 font-sans">10 รูปแบบ</span>
+                    </div>
+                    {/* 5 columns x 2 rows = exactly 10 markers */}
+                    <div className="grid grid-cols-5 gap-1">
                       {POPUP_MARKERS.map((m) => {
                         const currentVal = activeEdgeMarkerSelect === 'source'
                           ? (edgeData.sourceMarker || 'none')
@@ -3135,15 +3179,14 @@ export default function CustomDiagramCanvas({
                               updateEdgeData(fields as any);
                               setActiveEdgeMarkerSelect(null);
                             }}
-                            className={`p-1.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                            className={`h-7 rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
                               isSelected
-                                ? 'bg-violet-950/60 border-violet-500 text-violet-300 ring-1 ring-violet-500/40'
-                                : 'bg-zinc-900/50 border-zinc-800 hover:border-zinc-600 hover:bg-zinc-800/60 text-zinc-400 hover:text-zinc-200'
+                                ? 'bg-violet-950/70 border-violet-400 text-violet-300 ring-1 ring-violet-500/50 scale-105'
+                                : 'bg-zinc-900/60 border-zinc-800/80 hover:border-zinc-600 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200'
                             }`}
                             title={m.label}
                           >
                             <div className="scale-75">{m.svg}</div>
-                            <span className="text-[7.5px] font-sans font-medium text-zinc-400 truncate max-w-[95px]">{m.label}</span>
                           </button>
                         );
                       })}
