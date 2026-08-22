@@ -1718,7 +1718,8 @@ export default function CustomDiagramCanvas({
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
 
-      const intermediatePts = latestPts.slice(1, -1);
+      const simplified = simplifyDrawioPoints(latestPts);
+      const intermediatePts = simplified.slice(1, -1);
       const newWaypoints: Waypoint[] = intermediatePts.map((p, idx) => ({
         id: `wp_${Date.now()}_${idx}`,
         x: p.x,
@@ -1787,7 +1788,8 @@ export default function CustomDiagramCanvas({
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
 
-      const intermediatePts = latestPts.slice(1, -1);
+      const simplified = simplifyDrawioPoints(latestPts);
+      const intermediatePts = simplified.slice(1, -1);
       const newWaypoints: Waypoint[] = intermediatePts.map((p, idx) => ({
         id: `wp_${Date.now()}_${idx}`,
         x: p.x,

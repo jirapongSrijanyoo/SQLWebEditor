@@ -230,7 +230,10 @@ export function getDrawioEdgePoints(
   if (!waypoints || waypoints.length === 0) {
     return drawioEntityRelationRoute(sourcePt, targetPt, isSourceLeft, isTargetLeft, 28);
   }
-  return drawioOrthogonalRoute(sourcePt, targetPt, waypoints, isSourceLeft, isTargetLeft, 24);
+
+  // Waypoints contain the user-modified orthogonal vertices
+  const rawPts: Point[] = [sourcePt, ...waypoints.map((w) => ({ x: w.x, y: w.y })), targetPt];
+  return simplifyDrawioPoints(rawPts);
 }
 
 // =========================================================
@@ -261,6 +264,18 @@ export function getDrawioSegments(pts: Point[]): SegmentInfo[] {
 }
 
 /**
+ * Snaps a coordinate if it's close to any target reference coordinate within tolerance
+ */
+export function snapCoordinate(val: number, targets: number[], tol: number = 8): number {
+  for (const t of targets) {
+    if (Math.abs(val - t) <= tol) {
+      return t;
+    }
+  }
+  return val;
+}
+
+/**
  * Adjusts points when dragging a segment (Draw.io mxEdgeSegmentHandler algorithm)
  */
 export function dragDrawioSegment(
@@ -277,36 +292,42 @@ export function dragDrawioSegment(
   const isHorizontal = Math.abs(p1.y - p2.y) <= Math.abs(p1.x - p2.x);
 
   if (isHorizontal) {
-    // Horizontal segment: move in Y
+    // Snap to other Y coordinates in the line to easily merge segments in same plane
+    const otherYs = pts.filter((_, idx) => idx !== segIdx && idx !== segIdx + 1).map((p) => p.y);
+    const targetY = snapCoordinate(newY, otherYs, 8);
+
     if (segIdx === 0) {
       // First segment: insert new corner
       const midX = (p1.x + p2.x) / 2;
-      result.splice(1, 0, { x: midX, y: p1.y }, { x: midX, y: newY });
-      result[3].y = newY;
+      result.splice(1, 0, { x: midX, y: p1.y }, { x: midX, y: targetY });
+      result[3].y = targetY;
     } else if (segIdx === result.length - 2) {
       // Last segment
       const midX = (p1.x + p2.x) / 2;
-      result[segIdx].y = newY;
-      result.splice(segIdx + 1, 0, { x: midX, y: newY }, { x: midX, y: p2.y });
+      result[segIdx].y = targetY;
+      result.splice(segIdx + 1, 0, { x: midX, y: targetY }, { x: midX, y: p2.y });
     } else {
       // Middle horizontal segment: adjust both connected vertices in Y
-      result[segIdx].y = newY;
-      result[segIdx + 1].y = newY;
+      result[segIdx].y = targetY;
+      result[segIdx + 1].y = targetY;
     }
   } else {
-    // Vertical segment: move in X
+    // Snap to other X coordinates in the line to easily merge segments in same plane
+    const otherXs = pts.filter((_, idx) => idx !== segIdx && idx !== segIdx + 1).map((p) => p.x);
+    const targetX = snapCoordinate(newX, otherXs, 8);
+
     if (segIdx === 0) {
       const midY = (p1.y + p2.y) / 2;
-      result.splice(1, 0, { x: p1.x, y: midY }, { x: newX, y: midY });
-      result[3].x = newX;
+      result.splice(1, 0, { x: p1.x, y: midY }, { x: targetX, y: midY });
+      result[3].x = targetX;
     } else if (segIdx === result.length - 2) {
       const midY = (p1.y + p2.y) / 2;
-      result[segIdx].x = newX;
-      result.splice(segIdx + 1, 0, { x: newX, y: midY }, { x: p2.x, y: midY });
+      result[segIdx].x = targetX;
+      result.splice(segIdx + 1, 0, { x: targetX, y: midY }, { x: p2.x, y: midY });
     } else {
       // Middle vertical segment: adjust both connected vertices in X
-      result[segIdx].x = newX;
-      result[segIdx + 1].x = newX;
+      result[segIdx].x = targetX;
+      result[segIdx + 1].x = targetX;
     }
   }
 
@@ -314,26 +335,120 @@ export function dragDrawioSegment(
 }
 
 /**
- * Simplifies a point array by merging collinear or near-duplicate adjacent points
+ * Simplifies a polyline point array by:
+ * 1. Removing duplicate/near-duplicate consecutive points (< 3px)
+ * 2. Merging collinear points (horizontal or vertical within 3px)
+ * 3. Collapsing zero-length or inverted U-turns/hairpins (backtracking spurs)
  */
 export function simplifyDrawioPoints(pts: Point[]): Point[] {
   if (!pts || pts.length <= 2) return pts;
-  const result: Point[] = [pts[0]];
 
-  for (let i = 1; i < pts.length - 1; i++) {
-    const prev = result[result.length - 1];
-    const curr = pts[i];
-    const next = pts[i + 1];
+  let current = pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  let changed = true;
+  let iterations = 0;
 
-    const isDuplicate = Math.hypot(curr.x - prev.x, curr.y - prev.y) < 1;
-    const isCollinearX = Math.abs(prev.x - curr.x) < 1 && Math.abs(curr.x - next.x) < 1;
-    const isCollinearY = Math.abs(prev.y - curr.y) < 1 && Math.abs(curr.y - next.y) < 1;
+  while (changed && iterations < 15) {
+    changed = false;
+    iterations++;
 
-    if (!isDuplicate && !isCollinearX && !isCollinearY) {
-      result.push(curr);
+    // Step 1: Remove duplicate adjacent points (< 3px)
+    const noDups: Point[] = [current[0]];
+    for (let i = 1; i < current.length; i++) {
+      const prev = noDups[noDups.length - 1];
+      const curr = current[i];
+      if (i === current.length - 1 || Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 3) {
+        noDups.push(curr);
+      } else {
+        changed = true;
+      }
     }
+    current = noDups;
+    if (current.length <= 2) break;
+
+    // Step 2: Merge collinear points (Draw.io rule: remove pt1 if pt0-pt1-pt2 is a straight line)
+    const noCollinear: Point[] = [current[0]];
+    for (let i = 1; i < current.length - 1; i++) {
+      const pt0 = noCollinear[noCollinear.length - 1];
+      const pt1 = current[i];
+      const pt2 = current[i + 1];
+
+      const isStraightX = Math.abs(pt0.x - pt1.x) <= 3 && Math.abs(pt1.x - pt2.x) <= 3;
+      const isStraightY = Math.abs(pt0.y - pt1.y) <= 3 && Math.abs(pt1.y - pt2.y) <= 3;
+
+      if (!isStraightX && !isStraightY) {
+        noCollinear.push(pt1);
+      } else {
+        changed = true;
+      }
+    }
+    noCollinear.push(current[current.length - 1]);
+    current = noCollinear;
+    if (current.length <= 2) break;
+
+    // Step 3: Remove U-turns / Hairpins / Backtracking Spurs
+    const noHairpins: Point[] = [];
+    let i = 0;
+    while (i < current.length) {
+      // 4-point hairpin: p0-p1 is parallel to p2-p3 and p1-p2 is tiny
+      if (i + 3 < current.length) {
+        const p0 = current[i];
+        const p1 = current[i + 1];
+        const p2 = current[i + 2];
+        const p3 = current[i + 3];
+
+        // Vertical hairpin: p0-p1 is vertical, p1-p2 is tiny horizontal, p2-p3 is vertical
+        if (Math.abs(p0.x - p1.x) <= 4 && Math.abs(p1.x - p2.x) <= 6 && Math.abs(p2.x - p3.x) <= 4) {
+          noHairpins.push(p0);
+          i += 3;
+          changed = true;
+          continue;
+        }
+
+        // Horizontal hairpin: p0-p1 is horizontal, p1-p2 is tiny vertical, p2-p3 is horizontal
+        if (Math.abs(p0.y - p1.y) <= 4 && Math.abs(p1.y - p2.y) <= 6 && Math.abs(p2.y - p3.y) <= 4) {
+          noHairpins.push(p0);
+          i += 3;
+          changed = true;
+          continue;
+        }
+      }
+
+      // 3-point reverse overshoot / dead-end spur (p0 -> p1 -> p2 where p1 overshoots past both p0 and p2 on same line)
+      if (i + 2 < current.length) {
+        const p0 = current[i];
+        const p1 = current[i + 1];
+        const p2 = current[i + 2];
+
+        // Vertical overshoot spur
+        if (Math.abs(p0.x - p1.x) <= 3 && Math.abs(p1.x - p2.x) <= 3) {
+          const minP = Math.min(p0.y, p2.y);
+          const maxP = Math.max(p0.y, p2.y);
+          if (p1.y < minP || p1.y > maxP) {
+            noHairpins.push(p0);
+            i += 2;
+            changed = true;
+            continue;
+          }
+        }
+
+        // Horizontal overshoot spur
+        if (Math.abs(p0.y - p1.y) <= 3 && Math.abs(p1.y - p2.y) <= 3) {
+          const minP = Math.min(p0.x, p2.x);
+          const maxP = Math.max(p0.x, p2.x);
+          if (p1.x < minP || p1.x > maxP) {
+            noHairpins.push(p0);
+            i += 2;
+            changed = true;
+            continue;
+          }
+        }
+      }
+
+      noHairpins.push(current[i]);
+      i++;
+    }
+    current = noHairpins;
   }
 
-  result.push(pts[pts.length - 1]);
-  return result;
+  return current;
 }
