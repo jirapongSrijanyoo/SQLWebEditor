@@ -14,8 +14,8 @@ import { ToastProvider, useToast } from '../components/Toast';
 
 function DashboardContent() {
   const [projectName, setProjectName] = useState('my_database');
-  const [nodes, setNodes] = useNodesState<Node>([]);
-  const [edges, setEdges] = useEdgesState<Edge>([]);
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [edges, setEdges] = useState<Edge[]>([]);
   const [selectedEdge, setSelectedEdge] = useState<Edge<EdgeRelationData> | null>(null);
   const [isSQLModalOpen, setIsSQLModalOpen] = useState(false);
   const toast = useToast();
